@@ -1,0 +1,126 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci --include=dev",
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "functions": {
+    "api/index.mjs": {
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/index?__ok_route=%2F"
+    },
+    {
+      "source": "/about",
+      "destination": "/api/index?__ok_route=%2Fabout"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/api/index?__ok_route=%2Fprivacy"
+    },
+    {
+      "source": "/robots.txt",
+      "destination": "/api/index?__ok_route=%2Frobots.txt"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "/api/index?__ok_route=%2Fsitemap.xml"
+    },
+    {
+      "source": "/BingSiteAuth.xml",
+      "destination": "/api/index?__ok_route=%2FBingSiteAuth.xml"
+    },
+    {
+      "source": "/llms.txt",
+      "destination": "/api/index?__ok_route=%2Fllms.txt"
+    },
+    {
+      "source": "/llms-full.txt",
+      "destination": "/api/index?__ok_route=%2Fllms-full.txt"
+    },
+    {
+      "source": "/pricing.md",
+      "destination": "/api/index?__ok_route=%2Fpricing.md"
+    },
+    {
+      "source": "/models.md",
+      "destination": "/api/index?__ok_route=%2Fmodels.md"
+    },
+    {
+      "source": "/api/today",
+      "destination": "/api/index?__ok_route=%2Fapi%2Ftoday"
+    },
+    {
+      "source": "/api/health",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fhealth"
+    },
+    {
+      "source": "/api/state",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fstate"
+    },
+    {
+      "source": "/api/review",
+      "destination": "/api/index?__ok_route=%2Fapi%2Freview"
+    },
+    {
+      "source": "/api/start",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fstart"
+    },
+    {
+      "source": "/api/pause",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fpause"
+    },
+    {
+      "source": "/api/next",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fnext"
+    },
+    {
+      "source": "/api/answer",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fanswer"
+    },
+    {
+      "source": "/api/feedback",
+      "destination": "/api/index?__ok_route=%2Fapi%2Ffeedback"
+    },
+    {
+      "source": "/api/admin/sync",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fadmin%2Fsync"
+    },
+    {
+      "source": "/media/assets/:path*",
+      "destination": "/assets/:path*"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/assets/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=3600"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    },
+    {
+      "source": "/:file(app\\.mjs|ocean\\.mjs|presentation\\.mjs|rules\\.mjs|seascape\\.mjs|sound\\.mjs|style\\.css)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=300"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ]
+}

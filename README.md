@@ -42,7 +42,11 @@ The server owns the score and round deadline. The essential `ok_player` cookie i
 
 The homepage includes a native, accessible expandable guide with over 1,500 English words. Its content is delivered in the initial HTML to every visitor. English and Chinese help/AI prompts are available through `?lang=en` and `?lang=zh`; game questions and the long reference guide currently remain English. Five local brand icons open public product questions in ChatGPT, Claude, Perplexity, Google AI Mode, and Grok. Opening a provider link does not guarantee its answer or a citation.
 
-## Deploy your own copy
+## Deploy to Vercel
+
+This fork supports Vercel without Cloudflare credentials. The original Cloudflare instructions remain below. See [Vercel deployment guide](docs/vercel.md) for the one-time database connection, environment settings, verification and limitations.
+
+## Deploy your own copy (Cloudflare)
 
 1. Run `npx wrangler login` in your own Cloudflare account.
 2. Create resources: `npx wrangler d1 create YOUR_DATABASE` and `npx wrangler r2 bucket create YOUR_BUCKET`.
