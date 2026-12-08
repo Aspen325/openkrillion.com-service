@@ -14,5 +14,9 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS mp_members (code TEXT NOT NULL REFERENCES mp_rooms(code), player TEXT NOT NULL, name TEXT NOT NULL, joined_at INTEGER NOT NULL, PRIMARY KEY(code,player))",
   "CREATE TABLE IF NOT EXISTS mp_answers (code TEXT NOT NULL, player TEXT NOT NULL, round INTEGER NOT NULL CHECK(round BETWEEN 0 AND 6), answer TEXT, tier TEXT, score INTEGER NOT NULL CHECK(score IN (0,10,15,30,60,85,100)), PRIMARY KEY(code,player,round), FOREIGN KEY(code,player) REFERENCES mp_members(code,player))",
   "CREATE TABLE IF NOT EXISTS ok_schema_v3 (version INTEGER PRIMARY KEY CHECK(version=3))",
-  "INSERT OR IGNORE INTO ok_schema_v3(version) VALUES(3)"
+  "INSERT OR IGNORE INTO ok_schema_v3(version) VALUES(3)",
+  "CREATE TABLE IF NOT EXISTS archive_answers (edition TEXT NOT NULL, round INTEGER NOT NULL CHECK(round BETWEEN 0 AND 6), answer_key TEXT NOT NULL, answer TEXT NOT NULL, tier TEXT NOT NULL CHECK(tier IN ('plankton','tooclever','schooler','rare','deepcut','krillion')), score INTEGER NOT NULL CHECK(score IN (10,15,30,60,85,100)), PRIMARY KEY(edition,round,answer_key)) WITHOUT ROWID",
+  "CREATE INDEX IF NOT EXISTS archive_review ON archive_answers(edition,round,score DESC,answer_key)",
+  "CREATE TABLE IF NOT EXISTS ok_schema_v4 (version INTEGER PRIMARY KEY CHECK(version=4))",
+  "INSERT OR IGNORE INTO ok_schema_v4(version) VALUES(4)"
 ];

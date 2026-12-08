@@ -1,4 +1,5 @@
-import { matchAnswer, TIERS, ROUND_MS, PREVIEW_MS } from '../public/rules.mjs';
+import { TIERS, ROUND_MS, PREVIEW_MS } from '../public/rules.mjs';
+import { resolveAnswer } from './archive.mjs';
 
 export const GAP_MS=5000, SLOT_MS=PREVIEW_MS+ROUND_MS+GAP_MS, MAX_PLAYERS=12, ROOM_MS=2*60*60*1000;
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -101,7 +102,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
     if(existing)return json({accepted:true,alreadySubmitted:true});
     const raw=typeof data.answer==='string'?data.answer.trim().slice(0,256):'';
     if(!raw)return fail('Enter an answer.');
-    const prompt=JSON.parse(room.puzzle).prompts[stage.round],match=matchAnswer(raw,prompt.answers);
+    const puzzle=JSON.parse(room.puzzle),match=await resolveAnswer(db,puzzle,stage.round,raw);
     if(!match)return json({rejected:true,message:'No echo. Try another answer.'});
     if(match.correction&&data.confirm!==true)return json({correction:match.answer});
     // No score or rarity is exposed until this round ends. One accepted answer per player.

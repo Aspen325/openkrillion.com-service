@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS archive_answers (edition TEXT NOT NULL, round INTEGER NOT NULL CHECK(round BETWEEN 0 AND 6), answer_key TEXT NOT NULL, answer TEXT NOT NULL, tier TEXT NOT NULL CHECK(tier IN ('plankton','tooclever','schooler','rare','deepcut','krillion')), score INTEGER NOT NULL CHECK(score IN (10,15,30,60,85,100)), PRIMARY KEY(edition,round,answer_key)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS archive_review ON archive_answers(edition,round,score DESC,answer_key);

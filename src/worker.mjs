@@ -1,5 +1,6 @@
 import { SITE } from './config.mjs';
 import { multiplayer } from './multiplayer.mjs';
+import { resolveAnswer, reviewPage } from './archive.mjs';
 import { documents } from './docs.mjs';
 import { homePage, infoPage } from './html.mjs';
 import { DEMO, expandSample } from './demo.mjs';
@@ -88,12 +89,17 @@ async function api(request, env, url) {
     const run = await ownRun(env, url.searchParams.get('run'), player);
     if (!run?.completed) return fail('Finish your dive before opening the answer sheet.', 403);
     const puzzle = await puzzleFor(env, run.date);
+    if (puzzle.archiveId && url.searchParams.has('round')) {
+      const round=Number(url.searchParams.get('round')), offset=Number(url.searchParams.get('offset')||0);
+      if(!Number.isInteger(round)||round<0||round>6||!Number.isSafeInteger(offset)||offset<0||offset>2000000)return fail('Invalid review page.',400);
+      return json(await reviewPage(env.DB,puzzle,round,offset,url.searchParams.get('q')||''));
+    }
     const population = (await env.DB.prepare("SELECT r.id,SUM(a.score) AS score FROM runs r JOIN answers a ON a.run_id=r.id WHERE r.date=? AND r.mode='daily' AND r.completed=1 GROUP BY r.id").bind(run.date).all()).results;
     const own = await state(env, run);
     const others = population.filter(p => p.id !== run.id);
     const dist = Array.from({ length: 71 }, () => 0);
     others.forEach(p => dist[Math.min(70, Math.floor(p.score / 10))]++);
-    return json({ prompts: puzzle.prompts.map(p => ({ ...p, answers: p.answers.map(a => ({ ...a, score: TIERS[a.tier].score })).sort((a,b) => b.score - a.score || a.answer.localeCompare(b.answer)) })), population: others.length, betterThan: others.length >= 5 ? Math.round(others.filter(p => p.score < own.score).length / others.length * 100) : null, dist });
+    return json({ archived:!!puzzle.archiveId, prompts: puzzle.archiveId ? puzzle.prompts.map(p=>({...p,answers:[]})) : puzzle.prompts.map(p => ({ ...p, answers: p.answers.map(a => ({ ...a, score: TIERS[a.tier].score })).sort((a,b) => b.score - a.score || a.answer.localeCompare(b.answer)) })), population: others.length, betterThan: others.length >= 5 ? Math.round(others.filter(p => p.score < own.score).length / others.length * 100) : null, dist });
   }
   if (request.method !== 'POST') return fail('Unknown endpoint.', 404);
   if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return fail('Cross-origin requests are not accepted.', 403);
@@ -141,7 +147,7 @@ async function api(request, env, url) {
     // A small network grace period applies only to the client's timed submission.
     // A late manual request cannot revive an expired answer window.
     const timely = !late || (data.timeout === true && Date.now() <= run.round_start + ROUND_MS + 1500);
-    const match = raw && timely ? matchAnswer(raw,prompt.answers) : null;
+    const match = raw && timely ? await resolveAnswer(env.DB,puzzle,run.next_round,raw) : null;
     if (!match && raw && !late && !data.timeout) return json({ rejected: true, message: `“${raw}”: no echo. try again` });
     if (match?.correction && data.confirm !== true && !late && !data.timeout && data.previewCorrection !== false) return json({ correction: match.answer, original: raw });
     const result = { round: run.next_round, rawAnswer: raw || null, answer: match?.answer || null, tier: match?.tier || null, score: match ? TIERS[match.tier].score : 0, quip: match?.quip || null, promptText: prompt.text };
