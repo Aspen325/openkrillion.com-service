@@ -2,7 +2,7 @@ import { SITE } from './config.mjs';
 import { multiplayer } from './multiplayer.mjs';
 import { documents } from './docs.mjs';
 import { homePage, infoPage } from './html.mjs';
-import { DEMO } from './demo.mjs';
+import { DEMO, expandSample } from './demo.mjs';
 import { TIERS, normalize, matchAnswer, etDate, resetAt, ROUND_MS, PREVIEW_MS } from '../public/rules.mjs';
 
 const cache = new Map();
@@ -40,7 +40,7 @@ export async function syncPuzzle(env, date = etDate()) {
 async function puzzleFor(env, date) {
   if (cache.has(date)) return cache.get(date);
   const row = await env.DB.prepare('SELECT content FROM puzzles WHERE date=?').bind(date).first();
-  if (row) { const p = JSON.parse(row.content); remember(date, p); return p; }
+  if (row) { const p = expandSample(JSON.parse(row.content)); remember(date, p); return p; }
   if (env.REFERENCE_SYNC === 'true' && date === etDate()) {
     try {
       if (!pending.has(date)) pending.set(date,syncPuzzle(env,date).finally(()=>pending.delete(date)));
