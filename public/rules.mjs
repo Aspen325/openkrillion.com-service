@@ -27,28 +27,112 @@ export function resetAt(date) {
   const probe = new Date(day + 'T04:00:00Z');
   return etDate(probe) === day ? probe.getTime() : Date.parse(day + 'T05:00:00Z');
 }
+// Curated equivalents only: initials are not automatically invented for every answer.
+// Keep the two Congos, the two Koreas, and England / the UK distinct.
+const aliasGroups = [
+  ['Democratic Republic of the Congo', 'Democratic Republic of Congo', 'DR Congo', 'DRC', 'Congo-Kinshasa', 'Congo (Kinshasa)'],
+  ['Republic of the Congo', 'Republic of Congo', 'Congo-Brazzaville', 'Congo (Brazzaville)'],
+  ['United States', 'United States of America', 'USA', 'US', 'U.S.A.'],
+  ['United Kingdom', 'United Kingdom of Great Britain and Northern Ireland', 'UK', 'Great Britain', 'Britain'],
+  ['United Arab Emirates', 'UAE'],
+  ['Central African Republic', 'CAR'],
+  ['South Korea', 'Republic of Korea', 'ROK'],
+  ['North Korea', 'Democratic People’s Republic of Korea', 'DPRK'],
+  ['China', 'People’s Republic of China', 'PRC'],
+  ['Russia', 'Russian Federation'],
+  ['Czechia', 'Czech Republic'],
+  ['Ivory Coast', 'Côte d’Ivoire', 'Cote d Ivoire'],
+  ['Cape Verde', 'Cabo Verde'],
+  ['East Timor', 'Timor-Leste'],
+  ['Eswatini', 'Swaziland'],
+  ['Myanmar', 'Burma'],
+  ['Türkiye', 'Turkey'],
+  ['Vatican City', 'Vatican City State', 'Vatican'],
+  ['The Bahamas', 'Bahamas'],
+  ['The Gambia', 'Gambia'],
+  ['Saint Kitts and Nevis', 'St Kitts and Nevis'],
+  ['Saint Lucia', 'St Lucia'],
+  ['Saint Vincent and the Grenadines', 'St Vincent and the Grenadines'],
+  ['São Tomé and Príncipe', 'Sao Tome and Principe'],
+  ['New York City', 'NYC'],
+  ['Washington DC', 'Washington D.C.', 'District of Columbia'],
+  ['Los Angeles', 'LA'],
+  ['United Nations', 'UN'],
+  ['European Union', 'EU'],
+  ['North Atlantic Treaty Organization', 'NATO'],
+  ['National Aeronautics and Space Administration', 'NASA'],
+  ['World Health Organization', 'WHO'],
+  ['International Monetary Fund', 'IMF'],
+  ['Federal Bureau of Investigation', 'FBI'],
+  ['Central Intelligence Agency', 'CIA'],
+  ['National Basketball Association', 'NBA'],
+  ['National Football League', 'NFL'],
+  ['National Hockey League', 'NHL'],
+  ['Major League Baseball', 'MLB'],
+  ['Massachusetts Institute of Technology', 'MIT'],
+  ['University of California Los Angeles', 'UCLA'],
+  ['Lord of the Rings', 'The Lord of the Rings', 'LOTR'],
+  ['Game of Thrones', 'GOT'],
+  ['Grand Theft Auto', 'GTA'],
+  ['Dungeons and Dragons', 'D&D', 'DnD'],
+  ['Mashed potatoes', 'mashed', 'mash'],
+  ['French fries', 'fries'],
+  ['Baked potato', 'jacket potato'],
+];
+const aliases = new Map();
+for (const group of aliasGroups) {
+  const keys = [...new Set(group.map(normalize))];
+  for (const key of keys) aliases.set(key, keys);
+}
+export const answerKeys = value => {
+  const key = normalize(value), withoutThe = /^the\s+/i.test(String(value).trim()) ? normalize(String(value).trim().replace(/^the\s+/i, '')) : key;
+  return [...new Set([key, withoutThe, ...(aliases.get(key) || aliases.get(withoutThe) || [])])];
+};
+export const typoAllowance = key => key.length < 4 ? 0 : key.length < 8 ? 1 : 2;
 export function distance(a, b, limit = Infinity) {
   if (Math.abs(a.length - b.length) > limit) return limit + 1;
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i), previous;
   for (let i = 1; i <= a.length; i++) {
     const next = [i];
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], previous[j - 2] + 1);
+    }
     if (Math.min(...next) > limit) return limit + 1;
-    row = next;
+    previous = row; row = next;
   }
   return row[b.length];
 }
 export function matchAnswer(input, answers) {
   const key = normalize(input);
   if (!key || key.length > 256) return null;
-  const commonAliases = { mashedpotatoes: ['mashed', 'mash'], frenchfries: ['fries'], bakedpotato: ['baked potato', 'jacket potato'] };
-  const entries = answers.flatMap(a => [a.answer, ...(a.aliases || []), ...(commonAliases[normalize(a.answer)] || [])].map(word => ({ word, a, key: normalize(word) })));
-  const exact = entries.find(e => e.key === key);
-  if (exact) return { ...exact.a, correction: key !== normalize(exact.a.answer) };
-  const allowance = key.length < 4 ? 0 : key.length < 8 ? 1 : 2;
-  const candidates = entries.map(e => ({ ...e, d: distance(key, e.key, allowance) })).filter(e => e.d <= allowance).sort((a, b) => a.d - b.d);
-  if (candidates.length && (!candidates[1] || candidates[0].d < candidates[1].d || candidates[0].a.answer === candidates[1].a.answer)) return { ...candidates[0].a, correction: true };
-  return null;
+  const equivalents = new Set(answerKeys(input));
+  const allowance = [...equivalents].some(form => aliases.has(form)) ? 0 : typoAllowance(key);
+  let bestRank = Infinity, bestDistance = Infinity;
+  const best = new Map();
+  // Streaming keeps historical lists with hundreds of thousands of entries bounded.
+  for (const a of answers) {
+    const canonical = normalize(a.answer), identity = aliases.get(canonical)?.[0] || canonical;
+    const forms = new Set([canonical, ...(a.aliases || []).map(normalize)]);
+    let rank = Infinity, d = Infinity;
+    if (canonical === key) { rank = 0; d = 0; }
+    else if ([...forms].some(form => equivalents.has(form) || form === key) || answerKeys(a.answer).some(form => equivalents.has(form))) { rank = 1; d = 0; }
+    else if (bestRank >= 2 && allowance) {
+      for (const form of forms) {
+        // Short acronyms are exact-only, even when the input is longer.
+        if (form.length < 4 || Math.abs(form.length - key.length) > allowance) continue;
+        d = Math.min(d, distance(key, form, allowance));
+      }
+      if (d <= allowance) rank = 2;
+    }
+    if (!Number.isFinite(rank) || rank > bestRank || (rank === bestRank && d > bestDistance)) continue;
+    if (rank < bestRank || d < bestDistance) { best.clear(); bestRank = rank; bestDistance = d; }
+    const existing = best.get(identity);
+    if (!existing || TIERS[a.tier].score < TIERS[existing.tier].score) best.set(identity, a);
+  }
+  // Group aliases by answer before checking ties. Duplicate aliases must never
+  // hide an equally close, different answer farther down the list.
+  return best.size === 1 ? { ...best.values().next().value, correction: bestRank === 2 } : null;
 }
 export function shareText(day, results) {
   const score = results.reduce((s, r) => s + r.score, 0);

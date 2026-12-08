@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const base=process.argv[2]||'http://localhost:3051';
 const output=process.argv[3]||'output/playwright/audit';
 await mkdir(output,{recursive:true});
-const browser=await chromium.launch({headless:true,channel:'chrome'});
+const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
 const errors=[],report=[];
 try{
   const context=await browser.newContext({viewport:{width:1440,height:1000},permissions:['clipboard-read','clipboard-write']});
@@ -25,7 +25,7 @@ try{
   await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='answering');
   await page.waitForTimeout(450);await page.screenshot({path:output+'/desktop-answer.png'});
   await page.locator('#answer').fill('zzzzzzzzzz');await page.locator('#answer').press('Enter');await page.waitForFunction(()=>document.getElementById('answer-status').textContent.includes('no echo'));
-  await page.locator('#answer').fill('mashed');await page.locator('#answer').press('Enter');await page.waitForFunction(()=>document.getElementById('answer-status').textContent.includes('corrects to'));assert.equal(await page.locator('#answer').inputValue(),'Mashed potatoes');
+  await page.locator('#answer').fill('mashed potates');await page.locator('#answer').press('Enter');await page.waitForFunction(()=>document.getElementById('answer-status').textContent.includes('corrects to'));assert.equal(await page.locator('#answer').inputValue(),'Mashed potatoes');
   await page.locator('#answer').press('Enter');await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='landed',{timeout:15000});
   await page.waitForTimeout(1000);await page.screenshot({path:output+'/desktop-landing.png'});
   const answers=['Mara','Bob Pettit','Yttrium','Ghost station','France','Great Lakes Avengers'];

@@ -1,6 +1,6 @@
 import { ARCHIVE_REVISION,ARCHIVE_INDEX } from './historical-index.mjs';
 import { FIRST_META,FIRST_ANSWERS } from './historical-first.mjs';
-import { normalize,TIERS } from '../public/rules.mjs';
+import { normalize,TIERS,matchAnswer } from '../public/rules.mjs';
 export const dates=Object.keys(ARCHIVE_INDEX).sort();
 export const archiveStart='2026-12-09';
 const FIRST=dates[0],DAY=86400000,base='https://raw.githubusercontent.com/Microhx/krillion-answers/'+ARCHIVE_REVISION+'/data/daily/';
@@ -67,13 +67,12 @@ export function* parseArchive(text){
 }
 export async function historicalMatch(puzzle,round,input){
  const key=normalize(input);if(!key||key.length>256)return null;
- let match=null,seen=0;
- for(const a of parseArchive(await answerText(puzzle,round))){
-  seen++;
-  if(normalize(a.answer)===key&&(!match||a.score<match.score))match=a;
- }
+ let seen=0;
+ const text=await answerText(puzzle,round);
+ function* answers(){for(const a of parseArchive(text)){seen++;yield a;}}
+ const match=matchAnswer(input,answers());
  if(seen!==puzzle.prompts[round].answerCount)throw Error('Incomplete archive answer file');
- return match?{...match,correction:false}:null;
+ return match;
 }
 export async function historicalReview(puzzle,round,offset,query){
  const key=normalize(query).slice(0,128),answers=[];let n=0,seen=0,more=false;
