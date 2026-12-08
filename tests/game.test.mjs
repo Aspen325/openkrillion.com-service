@@ -49,7 +49,7 @@ test('reference import validates date, question identity and tier whitelist',()=
 });
 test('seven rounds are scored on server; retries cannot duplicate points; other browsers cannot read the run',async()=>{
   const s=service();let{body:game}=await s.call('/api/start',{});const id=game.runId;
-  const correction=await s.call('/api/answer',{runId:id,round:0,answer:'mashed'});assert.equal(correction.body.correction,'Mashed potatoes');
+  const correction=await s.call('/api/answer',{runId:id,round:0,answer:'mashed potates'});assert.equal(correction.body.correction,'Mashed potatoes');
   const rejected=await s.call('/api/answer',{runId:id,round:0,answer:'zzzzzzzzzz'});assert.equal(rejected.body.rejected,true);
   for(let i=0;i<7;i++){
     const answer=DEMO.prompts[i].answers.find(a=>a.tier==='krillion').answer;
@@ -71,6 +71,21 @@ test('review stays locked, pause is server-side and practice is separate',async(
   const resumed=await s.call('/api/pause',{runId:g.runId,paused:false});assert.equal(resumed.body.pausedAt,null);assert.ok(resumed.body.roundStart>=g.roundStart);
   const practice=await s.call('/api/start',{practice:true});assert.notEqual(practice.body.runId,g.runId);assert.equal(practice.body.mode,'practice');
   s.env.DB.close();
+});
+test('known aliases score in one submission; pausing preserves the draft answer window',async()=>{
+  const s=service();
+  try{
+    const {body:g}=await s.call('/api/start',{});
+    const paused=await s.call('/api/pause',{runId:g.runId,paused:true});
+    assert.ok(paused.body.pausedAt);
+    const blocked=await s.call('/api/answer',{runId:g.runId,round:0,answer:'mashed'});
+    assert.equal(blocked.status,409);
+    await s.call('/api/pause',{runId:g.runId,paused:false});
+    const result=await s.call('/api/answer',{runId:g.runId,round:0,answer:'mashed'});
+    assert.equal(result.body.result.answer,'Mashed potatoes');
+    assert.equal(result.body.result.score,10);
+    assert.equal(result.body.correction,undefined);
+  }finally{s.env.DB.close();}
 });
 test('expired server windows cannot score late answers or be revived by pausing',async()=>{
   const s=service();const{body:g}=await s.call('/api/start',{});

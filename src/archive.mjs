@@ -1,4 +1,4 @@
-import { normalize,matchAnswer } from '../public/rules.mjs';
+import { normalize,matchAnswer,answerKeys,typoAllowance } from '../public/rules.mjs';
 import { historicalMatch,historicalReview } from './historical.mjs';
 
 // Only metadata is stored in puzzle and room snapshots. Large answer lists stay in SQL.
@@ -8,7 +8,23 @@ export async function resolveAnswer(db,puzzle,round,raw){
   const key=normalize(raw);
   if(!key||key.length>256)return null;
   const match=await db.prepare('SELECT answer,tier FROM archive_answers WHERE edition=? AND round=? AND answer_key=?').bind(puzzle.archiveId,round,key).first();
-  return match?{...match,correction:false}:null;
+  if(match)return {...match,correction:false};
+  const keys=answerKeys(raw);
+  const equivalents=(await db.prepare('SELECT answer,tier FROM archive_answers WHERE edition=? AND round=? AND answer_key IN ('+keys.map(()=>'?').join(',')+')').bind(puzzle.archiveId,round,...keys).all()).results;
+  if(equivalents.length)return matchAnswer(raw,equivalents);
+  const allowance=typoAllowance(key);
+  if(!allowance)return null;
+  // Page through length-filtered candidates, retaining only plausible matches.
+  // The final matcher rejects ties across pages instead of accepting a partial list.
+  const candidates=[];
+  let cursor='';
+  for(;;){
+    const rows=(await db.prepare('SELECT answer_key,answer,tier FROM archive_answers WHERE edition=? AND round=? AND answer_key>? AND length(answer_key) BETWEEN ? AND ? ORDER BY answer_key LIMIT 1000').bind(puzzle.archiveId,round,cursor,key.length-allowance,key.length+allowance).all()).results;
+    for(const row of rows)if(matchAnswer(raw,[row]))candidates.push(row);
+    if(rows.length<1000)break;
+    cursor=rows.at(-1).answer_key;
+  }
+  return matchAnswer(raw,candidates);
 }
 export async function reviewPage(db,puzzle,round,offset=0,query=''){
   if(puzzle.remoteArchive)return historicalReview(puzzle,round,offset,query);

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveAnswer,reviewPage } from '../src/archive.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { normalize } from '../public/rules.mjs';
 test('normal and indexed archive scoring use the same tiers',async()=>{
  const sample={prompts:[{answers:[{answer:'Example',tier:'rare'}]}]};
  assert.equal((await resolveAnswer(null,sample,0,'example')).tier,'rare');
@@ -9,4 +12,20 @@ test('normal and indexed archive scoring use the same tiers',async()=>{
  const puzzle={archiveId:'test',prompts:[{id:'p1',text:'Test'}]};
  assert.deepEqual(await resolveAnswer(db,puzzle,0,'Ex-ample'),{answer:'Example',tier:'rare',correction:false});
  const page=await reviewPage(db,puzzle,0);assert.equal(page.answers.length,100);assert.equal(page.nextOffset,100);
+});
+
+test('SQL archives accept common aliases and typo corrections without changing scores',async()=>{
+ const sql=new DatabaseSync(':memory:');
+ sql.exec(readFileSync(new URL('../migrations/0004_archive.sql',import.meta.url),'utf8'));
+ const insert=sql.prepare('INSERT INTO archive_answers VALUES(?,?,?,?,?,?)');
+ for(const [answer,tier,score] of [['Democratic Republic of the Congo','rare',60],['Brazil','plankton',10]])insert.run('test',0,normalize(answer),answer,tier,score);
+ const db={prepare(query){return {bind(...args){return {async first(){return sql.prepare(query).get(...args)||null;},async all(){return {results:sql.prepare(query).all(...args)};}};}};}};
+ try{
+  const puzzle={archiveId:'test',prompts:[{id:'p1',text:'Name a country'}]};
+  const alias=await resolveAnswer(db,puzzle,0,'drc');
+  assert.equal(alias.answer,'Democratic Republic of the Congo');assert.equal(alias.correction,false);assert.equal(alias.tier,'rare');
+  const typo=await resolveAnswer(db,puzzle,0,'braizl');
+  assert.equal(typo.answer,'Brazil');assert.equal(typo.correction,true);
+  assert.equal(await resolveAnswer(db,puzzle,0,'congo'),null);
+ }finally{sql.close();}
 });
