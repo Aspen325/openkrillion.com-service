@@ -8,5 +8,11 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS rate_limits (\n  key TEXT NOT NULL,\n  window INTEGER NOT NULL,\n  count INTEGER NOT NULL DEFAULT 1,\n  PRIMARY KEY(key,window)\n)",
   "CREATE TABLE IF NOT EXISTS feedback (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  player TEXT NOT NULL,\n  date TEXT NOT NULL,\n  kind TEXT NOT NULL,\n  text TEXT NOT NULL,\n  created_at INTEGER NOT NULL\n)",
   "CREATE TABLE IF NOT EXISTS ok_schema_v2 (version INTEGER PRIMARY KEY CHECK(version=2))",
-  "INSERT OR IGNORE INTO ok_schema_v2(version) VALUES(2)"
+  "INSERT OR IGNORE INTO ok_schema_v2(version) VALUES(2)",
+  "CREATE TABLE IF NOT EXISTS mp_rooms (code TEXT PRIMARY KEY, host TEXT NOT NULL, puzzle TEXT NOT NULL, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, starts_at INTEGER)",
+  "CREATE INDEX IF NOT EXISTS mp_room_expiry ON mp_rooms(expires_at)",
+  "CREATE TABLE IF NOT EXISTS mp_members (code TEXT NOT NULL REFERENCES mp_rooms(code), player TEXT NOT NULL, name TEXT NOT NULL, joined_at INTEGER NOT NULL, PRIMARY KEY(code,player))",
+  "CREATE TABLE IF NOT EXISTS mp_answers (code TEXT NOT NULL, player TEXT NOT NULL, round INTEGER NOT NULL CHECK(round BETWEEN 0 AND 6), answer TEXT, tier TEXT, score INTEGER NOT NULL CHECK(score IN (0,10,15,30,60,85,100)), PRIMARY KEY(code,player,round), FOREIGN KEY(code,player) REFERENCES mp_members(code,player))",
+  "CREATE TABLE IF NOT EXISTS ok_schema_v3 (version INTEGER PRIMARY KEY CHECK(version=3))",
+  "INSERT OR IGNORE INTO ok_schema_v3(version) VALUES(3)"
 ];

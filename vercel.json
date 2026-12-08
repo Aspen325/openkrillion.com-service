@@ -91,8 +91,32 @@
       "destination": "/api/index?__ok_route=%2Fapi%2Fadmin%2Fsync"
     },
     {
+      "source": "/api/multiplayer/status",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fmultiplayer%2Fstatus"
+    },
+    {
+      "source": "/api/multiplayer/create",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fmultiplayer%2Fcreate"
+    },
+    {
+      "source": "/api/multiplayer/join",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fmultiplayer%2Fjoin"
+    },
+    {
+      "source": "/api/multiplayer/start",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fmultiplayer%2Fstart"
+    },
+    {
+      "source": "/api/multiplayer/answer",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fmultiplayer%2Fanswer"
+    },
+    {
       "source": "/media/assets/:path*",
       "destination": "/assets/:path*"
+    },
+    {
+      "source": "/multiplayer",
+      "destination": "/multiplayer.html"
     }
   ],
   "headers": [

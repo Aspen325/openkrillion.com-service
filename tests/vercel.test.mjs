@@ -86,3 +86,49 @@ test('rewrite restoration retains query parameters and POST body',async()=>{
   assert.equal(restoreRequest(new Request('https://example.vercel.app/api/index')),null);
   assert.equal(restoreRequest(new Request('https://example.vercel.app/api/today')).url,'https://example.vercel.app/api/today');
 });
+
+
+test('multiplayer room ownership, synchronized clock, duplicate answers and expiry',async()=>{
+ const {sqlite,db}=fixture();
+ const { multiplayer,SLOT_MS }=await import('../src/multiplayer.mjs');
+ let time=1000000000;
+ const env={DB:db};
+ const clients=['host','guest','outsider'].map(()=>({cookie:null}));
+ const call=async(client,action,data)=>{
+  const url=new URL('https://example.vercel.app/api/multiplayer/'+action+(data===undefined?'?code='+room.code:''));
+  const req=new Request(url,{...(data===undefined?{}:{method:'POST',body:JSON.stringify(data),headers:{Origin:url.origin}})});
+  const res=await multiplayer(req,env,url,client.cookie,{puzzleFor:async()=>DEMO,limit:async()=>true,now:()=>time});
+  const cookie=res.headers.get('Set-Cookie');if(cookie)client.cookie=cookie.match(/ok_player=([^;]+)/)[1];
+  return {status:res.status,body:await res.json()};
+ };
+ let room;
+ try{
+  const [host,guest,outsider]=clients;
+  room=(await call(host,'create',{name:'Host'})).body;
+  assert.equal(room.phase,'lobby');assert.equal(room.players.length,1);assert.equal(room.prompt,null);
+  assert.equal((await call(host,'start',{code:room.code})).status,409);
+  const joined=await call(guest,'join',{code:room.code,name:'Guest'});
+  assert.equal(joined.body.players.length,2);
+  assert.equal((await call(guest,'start',{code:room.code})).status,403);
+  assert.equal((await call(host,'start',{code:room.code})).body.phase,'countdown');
+  assert.equal((await call(outsider,'join',{code:room.code,name:'Late'})).status,409);
+  assert.equal((await call(outsider,'status')).status,404);
+  time+=5001;
+  assert.equal((await call(host,'status')).body.phase,'preview');
+  const answer=DEMO.prompts[0].answers.find(a=>a.tier==='krillion').answer;
+  assert.equal((await call(host,'answer',{code:room.code,round:0,answer})).status,409);
+  time+=3000;
+  assert.equal((await call(host,'answer',{code:room.code,round:0,answer,confirm:true})).body.accepted,true);
+  assert.equal((await call(host,'answer',{code:room.code,round:0,answer})).body.alreadySubmitted,true);
+  const during=(await call(guest,'status')).body;
+  assert.equal(during.players.find(p=>p.host).score,0);
+  assert.equal(during.prompt,DEMO.prompts[0].text);assert.ok(!('answers' in during));
+  time+=25000;
+  assert.equal((await call(host,'status')).body.ownResult.score,100);
+  assert.equal((await call(guest,'status')).body.players.find(p=>p.host).score,100);
+  time+=7*SLOT_MS;
+  assert.equal((await call(guest,'status')).body.phase,'finished');
+  time+=7200000;
+  assert.equal((await call(host,'status')).status,404);
+ }finally{sqlite.close();}
+});

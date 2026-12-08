@@ -1,4 +1,5 @@
 import { SITE } from './config.mjs';
+import { multiplayer } from './multiplayer.mjs';
 import { documents } from './docs.mjs';
 import { homePage, infoPage } from './html.mjs';
 import { DEMO } from './demo.mjs';
@@ -76,6 +77,7 @@ async function limit(env, request, player) {
 }
 async function api(request, env, url) {
   const date = etDate(), path = url.pathname, player = playerId(request);
+  if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:e=>puzzleFor(e,date),limit});
   if (request.method === 'GET' && path === '/api/today') return json(promptDTO(await puzzleFor(env, date)));
   if (request.method === 'GET' && path === '/api/health') return json({ ok: true, name: SITE.name, database: !!(await env.DB.prepare('SELECT 1 AS ok').first()), storage: !!env.BUCKET, storageMode: env.PLATFORM === 'vercel' ? 'database-and-cdn' : 'r2' });
   if (request.method === 'GET' && path === '/api/state') {

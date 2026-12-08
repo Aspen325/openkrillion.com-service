@@ -23,6 +23,10 @@ Open `http://localhost:3051`. Wrangler runs a local Worker, SQLite-backed D1, an
 
 The included independent sample bank is small and visibly labeled. Production can synchronize the current reference day's publicly exposed prompts and prepared answer tiers; these snapshots and production player records are **not** distributed with this repository. No player answers are sent to the reference service. If the reference is unavailable for a new day, a labeled sample bank keeps the game playable. This dependency can be disabled with `REFERENCE_SYNC=false`.
 
+## Multiplayer
+
+Open `/multiplayer.html` or select Multiplayer on the homepage. Create an eight-character private room, share the invite, and start with 2–12 players. Every player gets the same timed seven-round puzzle; scores appear as rounds finish. Multiplayer does not affect daily statistics. Rooms expire after two hours. Vercel initializes the new tables automatically; Cloudflare deployments need migration 0003. No realtime service or additional paid infrastructure is required.
+
 ## Architecture
 
 ```text
@@ -38,7 +42,7 @@ Cloudflare Worker: server timing, matching, scoring, ownership
 
 The server owns the score and round deadline. The essential `ok_player` cookie is HttpOnly, SameSite=Lax, and Secure over HTTPS. Answers are hidden until the dive is completed. Daily results and practice are separate; population comparisons use this service's completed daily dives, not the original game's player statistics. A small timed-submission network grace period does not allow late manual requests to revive a round.
 
-`src/config.mjs` holds public product facts. The Worker renders `/llms.txt`, `/pricing.md`, `/models.md`, and `/llms-full.txt` from those same facts; `npm run build` also generates matching checked-in documentation snapshots. There are no AI models, paid plans, credits, subscriptions, account login, or multiplayer in this release.
+`src/config.mjs` holds public product facts. The Worker renders `/llms.txt`, `/pricing.md`, `/models.md`, and `/llms-full.txt` from those same facts; `npm run build` also generates matching checked-in documentation snapshots. There are no AI models, paid plans, credits, subscriptions, account login, in this release; private multiplayer rooms are available.
 
 The homepage includes a native, accessible expandable guide with over 1,500 English words. Its content is delivered in the initial HTML to every visitor. English and Chinese help/AI prompts are available through `?lang=en` and `?lang=zh`; game questions and the long reference guide currently remain English. Five local brand icons open public product questions in ChatGPT, Claude, Perplexity, Google AI Mode, and Grok. Opening a provider link does not guarantee its answer or a citation.
 
