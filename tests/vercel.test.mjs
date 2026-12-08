@@ -122,8 +122,13 @@ test('multiplayer room ownership, synchronized clock, duplicate answers and expi
   assert.equal((await call(host,'answer',{code:room.code,round:0,answer})).body.alreadySubmitted,true);
   const during=(await call(guest,'status')).body;
   assert.equal(during.players.find(p=>p.host).score,0);
-  assert.equal(during.prompt,DEMO.prompts[0].text);assert.ok(!('answers' in during));
-  time+=25000;
+  assert.equal(during.prompt,DEMO.prompts[0].text);assert.ok(!('answers' in during));assert.equal(during.roundResults,null);
+  const guestAnswer=DEMO.prompts[0].answers.find(a=>a.tier==='plankton').answer;
+  const last=await call(guest,'answer',{code:room.code,round:0,answer:guestAnswer,confirm:true});
+  assert.equal(last.body.state.phase,'intermission');assert.equal(last.body.state.roundResults.find(p=>p.name==='Host').answer,answer);
+  assert.equal(last.body.state.roundResults.find(p=>p.me).answer,guestAnswer);
+  assert.equal((await call(host,'status')).body.roundResults.find(p=>p.name==='Guest').answer,guestAnswer);
+  assert.equal((await call(host,'status')).body.phase,'intermission');
   assert.equal((await call(host,'status')).body.ownResult.score,100);
   assert.equal((await call(guest,'status')).body.players.find(p=>p.host).score,100);
   time+=7*SLOT_MS;

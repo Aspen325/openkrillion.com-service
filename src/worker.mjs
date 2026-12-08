@@ -93,7 +93,7 @@ async function api(request, env, url) {
   if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:async(e,edition)=>{
     if(e.HISTORICAL_ARCHIVE!=='true')return puzzleFor(e,date);
     if(edition==='daily')return puzzleFor(e,date);
-    const selected=chooseEdition(edition||'2026-07-16');if(!selected)throw Error('Unknown historical edition');
+    const selected=chooseEdition('random');if(!selected)throw Error('Unknown historical edition');
     return historicalPuzzle(selected);
   },limit});
   if (request.method === 'GET' && path === '/api/today') return json(promptDTO(await puzzleFor(env, date)));

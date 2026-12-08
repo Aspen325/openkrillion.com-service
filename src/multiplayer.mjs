@@ -1,7 +1,7 @@
 import { TIERS, ROUND_MS, PREVIEW_MS } from '../public/rules.mjs';
 import { resolveAnswer } from './archive.mjs';
 
-export const GAP_MS=5000, SLOT_MS=PREVIEW_MS+ROUND_MS+GAP_MS, MAX_PLAYERS=12, ROOM_MS=2*60*60*1000;
+export const GAP_MS=8500, SLOT_MS=PREVIEW_MS+ROUND_MS+GAP_MS, MAX_PLAYERS=12, ROOM_MS=2*60*60*1000;
 const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 const cleanCode=value=>String(value||'').trim().toUpperCase();
@@ -40,7 +40,12 @@ async function snapshot(db,room,player,now) {
   const members=(await db.prepare('SELECT m.name,m.player,m.joined_at,COALESCE(SUM(CASE WHEN a.round<? THEN a.score ELSE 0 END),0) AS score FROM mp_members m LEFT JOIN mp_answers a ON a.code=m.code AND a.player=m.player WHERE m.code=? GROUP BY m.player,m.name,m.joined_at ORDER BY score DESC,m.joined_at,m.player').bind(completed,room.code).all()).results;
   const mine=stage.round===null?null:await db.prepare('SELECT answer,tier,score FROM mp_answers WHERE code=? AND player=? AND round=?').bind(room.code,player,stage.round).first();
   const puzzle=JSON.parse(room.puzzle);
-  return {code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,originalDate:puzzle.originalDate||null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
+  const revealRound=stage.phase==='intermission'?stage.round:stage.phase==='finished'?6:null;
+  const revealed=revealRound===null?[]:(await db.prepare('SELECT m.player,a.answer,a.tier,COALESCE(a.score,0) AS score FROM mp_members m LEFT JOIN mp_answers a ON a.code=m.code AND a.player=m.player AND a.round=? WHERE m.code=?').bind(revealRound,room.code).all()).results;
+  const revealByPlayer=new Map(revealed.map(r=>[r.player,r]));
+  const ordered=[...members].sort((a,b)=>a.joined_at-b.joined_at||a.player.localeCompare(b.player));
+  const slots=new Map(ordered.map((m,i)=>[m.player,i]));
+  return {revealRound,roundResults:revealRound===null?null:members.map(m=>({name:m.name,me:m.player===player,slot:slots.get(m.player),answer:revealByPlayer.get(m.player)?.answer??null,tier:revealByPlayer.get(m.player)?.tier??null,score:revealByPlayer.get(m.player)?.score??0})),code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,originalDate:stage.phase==='finished'?puzzle.originalDate||null:null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,slot:slots.get(m.player),score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
 }
 export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Date.now}){
   const db=env.DB,path=url.pathname;
@@ -62,7 +67,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
   const id=player||crypto.randomUUID(),name=cleanName(data.name),code=cleanCode(data.code);
   if(path==='/api/multiplayer/create'){
     if(!name)return fail('Enter a display name.');
-    const puzzle=await puzzleFor(env,data.edition);
+    const puzzle=await puzzleFor(env,'random');
     const created=now();await cleanup(db,created);
     // Room-specific snapshot prevents a midnight refresh from changing questions mid-game.
     for(let attempt=0;attempt<3;attempt++){
@@ -106,8 +111,21 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
     if(!match)return json({rejected:true,message:'No echo. Try another answer.'});
     if(match.correction&&data.confirm!==true)return json({correction:match.answer});
     // No score or rarity is exposed until this round ends. One accepted answer per player.
-    await db.prepare('INSERT OR IGNORE INTO mp_answers(code,player,round,answer,tier,score) VALUES(?,?,?,?,?,?)').bind(code,player,stage.round,match.answer,match.tier,TIERS[match.tier].score).run();
-    return json({accepted:true});
+    // Commit the answer and early round closure in one transaction. The original
+    // clock anchor is a compare-and-swap guard against concurrent or stale requests.
+    const acceptedAt=now();
+    if(acceptedAt>=stage.deadline)return fail('This answer window is closed.',409);
+    const remaining=stage.deadline-acceptedAt;
+    const [insert]=await db.batch([
+      db.prepare('INSERT OR IGNORE INTO mp_answers(code,player,round,answer,tier,score) SELECT code,?,?,?,?,? FROM mp_rooms WHERE code=? AND starts_at=?').bind(player,stage.round,match.answer,match.tier,TIERS[match.tier].score,code,room.starts_at),
+      db.prepare('UPDATE mp_rooms SET starts_at=starts_at-? WHERE code=? AND starts_at=? AND (SELECT COUNT(*) FROM mp_answers WHERE code=? AND round=?)=(SELECT COUNT(*) FROM mp_members WHERE code=?)').bind(remaining,code,room.starts_at,code,stage.round,code)
+    ]);
+    const fresh=await getRoom(db,code);
+    if(!insert.meta.changes){
+      const duplicate=await db.prepare('SELECT 1 AS submitted FROM mp_answers WHERE code=? AND player=? AND round=?').bind(code,player,stage.round).first();
+      if(!duplicate)return fail('This answer window is closed.',409);
+    }
+    return json({accepted:true,alreadySubmitted:!insert.meta.changes,state:await snapshot(db,fresh,player,now())});
   }
   return fail('Unknown endpoint.',404);
 }
