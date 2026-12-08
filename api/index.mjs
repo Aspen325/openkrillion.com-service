@@ -25,7 +25,7 @@ export default {
     const path = new URL(request.url).pathname;
     const env = {
       PLATFORM:'vercel', CLIENT_IP_HEADER:'x-vercel-forwarded-for',
-      LOCAL_DEVELOPMENT:'false',
+      LOCAL_DEVELOPMENT:'false', HISTORICAL_ARCHIVE:process.env.HISTORICAL_ARCHIVE==='false'?'false':'true',
       REFERENCE_SYNC:process.env.REFERENCE_SYNC === 'false' ? 'false' : 'true',
       ADMIN_TOKEN:process.env.ADMIN_TOKEN,
       // All public assets are deployed directly to the Vercel CDN.

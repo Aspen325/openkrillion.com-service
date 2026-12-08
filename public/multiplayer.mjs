@@ -12,7 +12,7 @@ async function api(action,data){
 function show(next){
  const previous=room;room=next;offset=next.serverNow-Date.now();
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
- $('room-note').textContent=(room.sample?'Sample question bank · ':'')+'Invite friends using the room code. Rooms expire after 2 hours.';
+ $('room-note').textContent=(room.originalDate?'Historical dive '+room.originalDate+' · ':room.sample?'Sample question bank · ':'')+'Invite friends using the room code. Rooms expire after 2 hours.';
  $('phase').textContent={lobby:'Waiting for divers…',countdown:'Get ready to dive!',preview:'Read the prompt',answer:'Find a rare answer',intermission:'Round complete',finished:'Dive complete!'}[room.phase];
  $('start').hidden=!room.host||room.phase!=='lobby';$('start').disabled=room.players.length<2||busy;
  $('board-title').textContent=room.phase==='finished'?'Final leaderboard':'Divers · leaderboard';
@@ -49,7 +49,7 @@ function beginPolling(){clearInterval(pollTimer);pollTimer=setInterval(poll,1500
 async function enter(action){
  if(busy)return;busy=true;error('');$('create').disabled=$('join').disabled=true;
  const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
- try{const next=await api(action,{name,code});try{localStorage.setItem('ok:mp-name',name)}catch{}epoch++;show(next);beginPolling();}
+ try{const next=await api(action,{name,code,edition:$('archive-edition').value});try{localStorage.setItem('ok:mp-name',name)}catch{}epoch++;show(next);beginPolling();}
  catch(e){error(e.message);}
  finally{busy=false;$('create').disabled=$('join').disabled=false;if(room)show(room);}
 }
@@ -71,3 +71,5 @@ $('answer-form').onsubmit=async e=>{
 $('copy').onclick=async()=>{if(!room)return;const u=new URL(location.href);u.searchParams.set('room',room.code);try{await navigator.clipboard.writeText(u.href);$('copy').textContent='COPIED';setTimeout(()=>$('copy').textContent='COPY INVITE',1500)}catch{error('Share this room code: '+room.code)}};
 $('leave').onclick=()=>{if(busy)return;epoch++;clearInterval(pollTimer);room=null;roundKey=null;locked=false;confirmation=null;$('entry').hidden=false;$('room').hidden=true;error('');const u=new URL(location.href);u.searchParams.delete('room');history.replaceState(null,'',u);};
 setInterval(tick,200);
+
+(async()=>{try{const res=await fetch('/api/archive'),data=await res.json();if(!data.editions?.length)return;const select=$('archive-edition');select.replaceChildren(new Option('Random historical dive','random'),new Option('Today’s dive','daily'),...data.editions.map(e=>new Option(e.date+' · '+e.answers.toLocaleString()+' answers',e.date)));select.value=data.editions[0].date;}catch{}})();

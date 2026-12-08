@@ -1,6 +1,7 @@
 import { SITE } from './config.mjs';
 import { multiplayer } from './multiplayer.mjs';
 import { resolveAnswer, reviewPage } from './archive.mjs';
+import { historicalPuzzle, dailyEdition, chooseEdition, catalog, hasEdition } from './historical.mjs';
 import { documents } from './docs.mjs';
 import { homePage, infoPage } from './html.mjs';
 import { DEMO, expandSample } from './demo.mjs';
@@ -39,9 +40,12 @@ export async function syncPuzzle(env, date = etDate()) {
   return puzzle;
 }
 async function puzzleFor(env, date) {
+  if(date.startsWith('archive:'))return historicalPuzzle(date.slice(8));
   if (cache.has(date)) return cache.get(date);
   const row = await env.DB.prepare('SELECT content FROM puzzles WHERE date=?').bind(date).first();
   if (row) { const p = expandSample(JSON.parse(row.content)); remember(date, p); return p; }
+  const historical=env.HISTORICAL_ARCHIVE==='true' ? dailyEdition(date) : null;
+  if(historical){const p=await historicalPuzzle(historical,date);remember(date,p);return p;}
   if (env.REFERENCE_SYNC === 'true' && date === etDate()) {
     try {
       if (!pending.has(date)) pending.set(date,syncPuzzle(env,date).finally(()=>pending.delete(date)));
@@ -51,10 +55,10 @@ async function puzzleFor(env, date) {
   return { ...DEMO, date, dayNumber: Math.floor((Date.parse(date) - Date.parse('2026-07-16')) / 86400000) + 1, sample: true };
 }
 async function saveSample(env, puzzle) {
-  if (puzzle.sample) await env.DB.prepare('INSERT OR IGNORE INTO puzzles(date,day_number,source,content) VALUES(?,?,?,?)').bind(puzzle.date, puzzle.dayNumber, puzzle.source, JSON.stringify(puzzle)).run();
+  if (puzzle.sample || puzzle.remoteArchive) await env.DB.prepare('INSERT OR IGNORE INTO puzzles(date,day_number,source,content) VALUES(?,?,?,?)').bind(puzzle.date, puzzle.dayNumber, puzzle.source, JSON.stringify(puzzle)).run();
 }
 function promptDTO(puzzle) {
-  return { date: puzzle.date, dayNumber: puzzle.dayNumber, sample: !!puzzle.sample, source: puzzle.source, resetsAt: resetAt(puzzle.date), prompts: puzzle.prompts.map(({ id, text }) => ({ id, text })) };
+  return { date: puzzle.date, dayNumber: puzzle.dayNumber, sample: !!puzzle.sample, source: puzzle.source, originalDate:puzzle.originalDate||null, resetsAt: resetAt(puzzle.remoteArchive&&puzzle.date===puzzle.originalDate?etDate():puzzle.date), prompts: puzzle.prompts.map(({ id, text }) => ({ id, text })) };
 }
 async function state(env, run) {
   const results = (await env.DB.prepare('SELECT round,raw_answer AS rawAnswer,answer,tier,score FROM answers WHERE run_id=? ORDER BY round').bind(run.id).all()).results;
@@ -78,7 +82,20 @@ async function limit(env, request, player) {
 }
 async function api(request, env, url) {
   const date = etDate(), path = url.pathname, player = playerId(request);
-  if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:e=>puzzleFor(e,date),limit});
+  if(request.method==='GET'&&path==='/api/archive'){
+    if(env.HISTORICAL_ARCHIVE!=='true')return json({editions:[]});
+    const edition=url.searchParams.get('date');
+    if(!edition)return json({editions:catalog(),source:'Microhx/krillion-answers',originalScores:true});
+    if(!hasEdition(edition))return fail('Unknown historical edition.',404);
+    const p=await historicalPuzzle(edition);
+    return json({...promptDTO(p),answerCounts:p.prompts.map(x=>x.answerCount)});
+  }
+  if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:async(e,edition)=>{
+    if(e.HISTORICAL_ARCHIVE!=='true')return puzzleFor(e,date);
+    if(edition==='daily')return puzzleFor(e,date);
+    const selected=chooseEdition(edition||'2026-07-16');if(!selected)throw Error('Unknown historical edition');
+    return historicalPuzzle(selected);
+  },limit});
   if (request.method === 'GET' && path === '/api/today') return json(promptDTO(await puzzleFor(env, date)));
   if (request.method === 'GET' && path === '/api/health') return json({ ok: true, name: SITE.name, database: !!(await env.DB.prepare('SELECT 1 AS ok').first()), storage: !!env.BUCKET, storageMode: env.PLATFORM === 'vercel' ? 'database-and-cdn' : 'r2' });
   if (request.method === 'GET' && path === '/api/state') {
@@ -109,11 +126,16 @@ async function api(request, env, url) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('Invalid request.');
   if (path === '/api/start') {
     const id = player || crypto.randomUUID(), mode = data.practice === true ? 'practice' : 'daily';
-    const puzzle = await puzzleFor(env, date); await saveSample(env, puzzle);
+    let runDate=date;
+    if(mode==='practice'&&env.HISTORICAL_ARCHIVE==='true'&&data.edition!=='daily'){
+      const selected=chooseEdition(data.edition||'2026-07-16');if(!selected)return fail('Unknown historical edition.',400);
+      runDate='archive:'+selected;
+    }
+    const puzzle=await puzzleFor(env,runDate); if(!runDate.startsWith('archive:'))await saveSample(env,puzzle);
     let run = mode === 'daily' ? await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id, date).first() : null;
     if (!run) {
       const rid = crypto.randomUUID();
-      await env.DB.prepare('INSERT OR IGNORE INTO runs(id,player,date,mode,round_start,created_at) VALUES(?,?,?,?,?,?)').bind(rid, id, date, mode, Date.now() + PREVIEW_MS, Date.now()).run();
+      await env.DB.prepare('INSERT OR IGNORE INTO runs(id,player,date,mode,round_start,created_at) VALUES(?,?,?,?,?,?)').bind(rid, id, runDate, mode, Date.now() + PREVIEW_MS, Date.now()).run();
       run = mode === 'daily' ? await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id,date).first() : await ownRun(env,rid,id);
     }
     return json(await state(env, run), 200, { 'Set-Cookie': `ok_player=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${url.protocol === 'https:' ? '; Secure' : ''}` });
@@ -171,6 +193,7 @@ async function api(request, env, url) {
   }
   if (path === '/api/admin/sync') {
     if (!env.ADMIN_TOKEN || request.headers.get('Authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return fail('Not found.',404);
+    if(env.HISTORICAL_ARCHIVE==='true'&&dailyEdition(date))return fail('Historical rotation is active; scheduled editions are not overwritten.',409);
     const p = await syncPuzzle(env,date); return json({ date:p.date, rounds:p.prompts.length });
   }
   return fail('Unknown endpoint.',404);
@@ -202,5 +225,5 @@ export default {
       return headers(asset, asset.ok ? { 'Cache-Control': url.pathname.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : 'public, max-age=300' } : {});
     } catch (e) { console.error('Request failed:',e.message); return headers(fail('The signal is temporarily lost. Please retry.',503)); }
   },
-  async scheduled(event,env,ctx) { ctx.waitUntil(syncPuzzle(env).catch(e=>console.error('Scheduled reference sync failed:',e.message))); },
+  async scheduled(event,env,ctx) { if(env.HISTORICAL_ARCHIVE==='true'&&dailyEdition(etDate()))return; ctx.waitUntil(syncPuzzle(env).catch(e=>console.error('Scheduled reference sync failed:',e.message))); },
 };

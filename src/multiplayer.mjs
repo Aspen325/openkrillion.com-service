@@ -40,7 +40,7 @@ async function snapshot(db,room,player,now) {
   const members=(await db.prepare('SELECT m.name,m.player,m.joined_at,COALESCE(SUM(CASE WHEN a.round<? THEN a.score ELSE 0 END),0) AS score FROM mp_members m LEFT JOIN mp_answers a ON a.code=m.code AND a.player=m.player WHERE m.code=? GROUP BY m.player,m.name,m.joined_at ORDER BY score DESC,m.joined_at,m.player').bind(completed,room.code).all()).results;
   const mine=stage.round===null?null:await db.prepare('SELECT answer,tier,score FROM mp_answers WHERE code=? AND player=? AND round=?').bind(room.code,player,stage.round).first();
   const puzzle=JSON.parse(room.puzzle);
-  return {code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
+  return {code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,originalDate:puzzle.originalDate||null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
 }
 export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Date.now}){
   const db=env.DB,path=url.pathname;
@@ -62,7 +62,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
   const id=player||crypto.randomUUID(),name=cleanName(data.name),code=cleanCode(data.code);
   if(path==='/api/multiplayer/create'){
     if(!name)return fail('Enter a display name.');
-    const puzzle=await puzzleFor(env);
+    const puzzle=await puzzleFor(env,data.edition);
     const created=now();await cleanup(db,created);
     // Room-specific snapshot prevents a midnight refresh from changing questions mid-game.
     for(let attempt=0;attempt<3;attempt++){
