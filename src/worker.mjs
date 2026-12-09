@@ -1,5 +1,6 @@
 import { SITE } from './config.mjs';
 import { multiplayer } from './multiplayer.mjs';
+import { party } from './party.mjs';
 import { resolveAnswer, reviewPage } from './archive.mjs';
 import { historicalPuzzle, dailyEdition, chooseEdition, catalog, hasEdition } from './historical.mjs';
 import { documents } from './docs.mjs';
@@ -90,6 +91,10 @@ async function api(request, env, url) {
     const p=await historicalPuzzle(edition);
     return json({...promptDTO(p),answerCounts:p.prompts.map(x=>x.answerCount)});
   }
+  if (path.startsWith('/api/party/')) return party(request,env,url,player,{limit,puzzleFor:async e=>{
+    if(e.HISTORICAL_ARCHIVE==='true')return historicalPuzzle(chooseEdition('random'));
+    return puzzleFor(e,date);
+  }});
   if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:async(e,edition)=>{
     if(e.HISTORICAL_ARCHIVE!=='true')return puzzleFor(e,date);
     if(edition==='daily')return puzzleFor(e,date);

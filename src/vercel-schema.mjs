@@ -18,5 +18,9 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS archive_answers (edition TEXT NOT NULL, round INTEGER NOT NULL CHECK(round BETWEEN 0 AND 6), answer_key TEXT NOT NULL, answer TEXT NOT NULL, tier TEXT NOT NULL CHECK(tier IN ('plankton','tooclever','schooler','rare','deepcut','krillion')), score INTEGER NOT NULL CHECK(score IN (10,15,30,60,85,100)), PRIMARY KEY(edition,round,answer_key)) WITHOUT ROWID",
   "CREATE INDEX IF NOT EXISTS archive_review ON archive_answers(edition,round,score DESC,answer_key)",
   "CREATE TABLE IF NOT EXISTS ok_schema_v4 (version INTEGER PRIMARY KEY CHECK(version=4))",
-  "INSERT OR IGNORE INTO ok_schema_v4(version) VALUES(4)"
+  "INSERT OR IGNORE INTO ok_schema_v4(version) VALUES(4)",
+  "CREATE TABLE IF NOT EXISTS party_rooms (code TEXT PRIMARY KEY, version INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, expires_at INTEGER NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS party_room_expiry ON party_rooms(expires_at)",
+  "CREATE TABLE IF NOT EXISTS ok_schema_v5 (version INTEGER PRIMARY KEY CHECK(version=5))",
+  "INSERT OR IGNORE INTO ok_schema_v5(version) VALUES(5)"
 ];

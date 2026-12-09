@@ -64,7 +64,7 @@ export function createTursoDatabase({ url, token, fetcher = fetch }) {
   function ensureSchema() {
     // Initialize only once per warm function instance. All DDL is idempotent.
     if (!ready) ready = (async () => {
-      const existing = rows(await execute(stmt("SELECT name FROM sqlite_master WHERE type='table' AND name='ok_schema_v4'")));
+      const existing = rows(await execute(stmt("SELECT name FROM sqlite_master WHERE type='table' AND name='ok_schema_v5'")));
       if (!existing.length) await transaction(SCHEMA.map(sql => stmt(sql,[],false)));
     })().catch(error => { ready=undefined; throw error; });
     return ready;

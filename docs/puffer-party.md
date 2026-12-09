@@ -1,0 +1,5 @@
+# Puffer Party (first playable implementation)
+
+Independent private room mode, separate from Daily Dive and simultaneous multiplayer. Original rules reference: https://krillion.io/party and https://krillion.io/faq. Default fuse 10–30 seconds, eight-second minimum after a pass, two hearts, 200 rarity points per extra heart (implementation choice), maximum three hearts. A pop switches to the next shuffled category after 2.4 seconds. The room uses one random archived edition and cycles its seven prompts if needed. The question bank and exact fuse stay server-side. The existing canonical/alias matcher rejects reused answers. State transitions are versioned compare-and-swap updates in SQL; concurrent requests cannot both consume a turn. Polling uses 850 ms intervals; disconnects do not pause the shared fuse. Rooms expire in two hours; rematches pick a fresh puzzle. Public room listing, matchmaking, ratings and bots are not implemented.
+
+Cloudflare: apply migration 0005 before deployment. Vercel: schema v5 is initialized automatically. Run npm test, npm run build, npm run check and two-browser room acceptance before promoting.

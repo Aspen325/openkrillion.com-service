@@ -121,6 +121,34 @@
     {
       "source": "/api/archive",
       "destination": "/api/index?__ok_route=%2Fapi%2Farchive"
+    },
+    {
+      "source": "/api/party/create",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fcreate"
+    },
+    {
+      "source": "/api/party/join",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fjoin"
+    },
+    {
+      "source": "/api/party/start",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fstart"
+    },
+    {
+      "source": "/api/party/status",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fstatus"
+    },
+    {
+      "source": "/api/party/answer",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fanswer"
+    },
+    {
+      "source": "/api/party/rematch",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Frematch"
+    },
+    {
+      "source": "/party",
+      "destination": "/party.html"
     }
   ],
   "headers": [
