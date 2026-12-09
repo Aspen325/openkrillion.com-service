@@ -1,9 +1,18 @@
 import {chromium} from 'playwright';
+import {createRequire} from 'node:module';
+import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 const base=(process.argv[2]||'http://localhost:3051').replace(/\/$/,'');
 const out='output/playwright/party';await mkdir(out,{recursive:true});
-const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+let launch={headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})};
+if(process.env.PARTY_SERVERLESS_CHROMIUM){
+ const require=createRequire(process.env.PARTY_SERVERLESS_CHROMIUM+'/package.json');
+ const binary=(await import(pathToFileURL(require.resolve('@sparticuz/chromium')).href)).default;
+ // Independent browser contexts require separate renderer processes.
+ launch={...launch,executablePath:await binary.executablePath(),args:binary.args.filter(a=>a!=='--single-process')};
+}
+const browser=await chromium.launch(launch);
 const contexts=[],errors=[],checks=[];
 async function client(name,viewport,isMobile=false){
  const c=await browser.newContext({viewport,isMobile,hasTouch:isMobile,reducedMotion:'reduce'});contexts.push(c);

@@ -11,3 +11,5 @@ Browser acceptance: on an isolated local or preview database, install Playwright
 Vercel builds are gated by `npm test`, the asset build, and `npm run check`. Refreshing an existing room URL reconnects the same browser identity automatically; invitation recipients still join manually. Browser acceptance remains a separate isolated-database check.
 
 The preview build also attempts a full isolated browser acceptance run after unit tests. It starts a loopback worker with in-memory SQLite and no live credentials. Deployment-origin tests now validate the configured canonical origin rather than requiring the original domain.
+
+Vercel's build image lacks libnspr4 for the regular Playwright browser. The branch verification build uses a pinned serverless Chromium installed only under /tmp; the normal local browser command remains unchanged.
