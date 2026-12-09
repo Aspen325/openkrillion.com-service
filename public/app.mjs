@@ -27,11 +27,11 @@ function updateResume(){
 }
 function selectedEdition(){return $('archive-picker').hidden?'daily':$('archive-edition').value||'daily';}
 function selectEdition(value){const select=$('archive-edition');if(Array.from(select.options).some(option=>option.value===value)){select.value=value;write('ok:edition',value);if(today?.date)write('ok:edition-date',today.date);updateEditionButton();}}
-function updateEditionButton(){const value=selectedEdition();$('start-btn').textContent=value==='daily'?'▼ BEGIN DESCENT ▼':value==='random'?'▼ RANDOM HISTORICAL DIVE ▼':'▼ NEW HISTORICAL DIVE ▼';}
+function updateEditionButton(){const value=selectedEdition(),daily=value==='daily';$('start-btn').textContent=daily?'▼ BEGIN DESCENT ▼':value==='random'?'▼ RANDOM HISTORICAL DIVE ▼':'▼ NEW HISTORICAL DIVE ▼';$('mode-daily').setAttribute('aria-pressed',String(daily));$('mode-random').setAttribute('aria-pressed',String(!daily));$('home-tagline').textContent=daily?'THE DAILY DIVE':value==='random'?'THE RANDOM DIVE':'THE HISTORICAL DIVE';$('home-subline').textContent=daily?'7 prompts · 25 seconds each · rarer answers sink deeper':'Explore the archive · unlimited practice · no daily score';}
 function updateDailyControls(){
  const completed=!!today?.dailyCompleted,option=$('archive-edition').querySelector('option[value="daily"]');
  if(option){option.textContent=completed?'Today’s dive · completed':'Today’s dive';option.disabled=completed&&!!today?.archiveAvailable;}
- $('daily-results-btn').hidden=!completed||!today?.dailyRunId;
+ $('daily-results-btn').hidden=!completed||!today?.dailyRunId;$('daily-mode-caption').textContent=completed?'COMPLETED':'TODAY';$('mode-daily').setAttribute('aria-label',completed?'View today’s completed dive':'Select daily dive');
  $('daily-status').hidden=!completed;$('daily-status').textContent=completed?'Daily dive complete · a new challenge arrives at midnight Eastern.':'';
 }
 function markDailyComplete(runId){
@@ -214,6 +214,7 @@ function doAction(action){
 }
 function tick(){if(game&&['preview','answering'].includes(phase)&&!paused){const remaining=game.roundStart+ROUND_MS-now();if(now()<game.roundStart){const count=Math.max(1,Math.ceil((game.roundStart-now())/1000));$('preview-label').textContent=`descending · the clock starts in ${count}`;$('timer-number').textContent=count;document.documentElement.style.setProperty('--time',1);}else{if(phase==='preview'){setPhase('answering');$('answer').disabled=false;$('preview-label').textContent='';focusAnswer($('answer'));}$('submit-btn').disabled=busy||!$('answer').value.trim();const seconds=Math.max(0,Math.ceil(remaining/1000));document.body.classList.toggle('timer-hot',remaining<=3050);$('timer-number').textContent=seconds;document.documentElement.style.setProperty('--time',Math.max(0,remaining/ROUND_MS));document.documentElement.style.setProperty('--urgency',seconds<=3&&!scene.reduced?(1-seconds/4)*(.35+Math.sin(Date.now()*.012)*.2):0);if(seconds>0&&seconds<=3&&seconds!==lastTick){sound.event('tick');lastTick=seconds;}if(remaining<=0&&!autoSent&&!busy){autoSent=true;void submit(true);}}}else document.documentElement.style.setProperty('--urgency',0);if($('reset-countdown')&&game){const d=Math.max(0,(game.resetsAt-Date.now())/1000),h=Math.floor(d/3600),m=Math.floor(d%3600/60),s=Math.floor(d%60);$('reset-countdown').textContent=`next dive in ${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}if(game)$('depth').textContent=Math.round(scene.depth).toLocaleString('en-US')+'m';}
 $('archive-edition').addEventListener('change',()=>selectEdition(selectedEdition()));
+$('mode-daily').onclick=()=>{if(today?.dailyCompleted&&today.archiveAvailable)void viewDailyResults();else selectEdition('daily')};$('mode-random').onclick=()=>selectEdition('random');
 $('daily-results-btn').addEventListener('click',viewDailyResults);
 $('resume-btn').addEventListener('click',resumeDive);$('start-btn').addEventListener('click',()=>begin(false));$('practice-btn').addEventListener('click',()=>begin(true));$('menu-btn').addEventListener('click',()=>openDialog('menu-dialog'));$('settings-btn').addEventListener('click',()=>openDialog('settings-dialog'));$('wardrobe-btn').addEventListener('click',openWardrobe);$('logbook-btn').addEventListener('click',openLogbook);$('guide-btn').addEventListener('click',openGuide);$('guide-link').addEventListener('click',openGuide);$('close-guide').addEventListener('click',closeGuide);$('guide').addEventListener('toggle',()=>{$('guide').open?void pauseGame():void resumeGame()});$('next-btn').addEventListener('click',next);
 $('mute-btn').addEventListener('click',async()=>{await sound.init();settings.muted=!settings.muted;write('ok:settings',settings);applySettings();});$('mascot').addEventListener('click',async()=>{await sound.init();sound.event('blub');$('mascot').classList.remove('poked');void $('mascot').offsetWidth;$('mascot').classList.add('poked');setTimeout(()=>$('mascot').classList.remove('poked'),1000)});
@@ -275,7 +276,7 @@ async function loadHistoricalOptions(){
   const select=$('archive-edition'),wanted=new URLSearchParams(location.search).get('archive');
   select.replaceChildren(new Option('Today’s dive','daily'),new Option('Random historical dive','random'),...a.editions.map(e=>new Option(e.date+' · '+e.answers.toLocaleString()+' answers',e.date)));
   const choice=preferredEdition(a.editions,wanted,read('ok:edition','daily'));
-  $('archive-picker').hidden=false;selectEdition(defaultDailySelection({completed:!!today?.dailyCompleted,previous:choice}));updateDailyControls();
+  $('archive-picker').hidden=false;$('mode-random').disabled=false;selectEdition(defaultDailySelection({completed:!!today?.dailyCompleted,previous:choice}));updateDailyControls();
  }catch{}
 }
 

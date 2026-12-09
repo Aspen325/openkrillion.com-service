@@ -5,7 +5,7 @@ import {installPartyOcean} from './party-ocean.mjs';
 const $=id=>document.getElementById(id),sound=new Sound();
 const buddies=new Set(['krill','krill-gold','schooler','rare','deepcut','evil']);
 const buddySrc=p=>'/assets/'+(buddies.has(p.buddy)?p.buddy:'krill')+'.svg';
-let room=null,busy=false,polling=false,timer=null,lastVersion=-1,turnKey=null,confirmation=null,ringKey='',usedKey='',rosterKey='';
+let room=null,busy=false,polling=false,timer=null,lastVersion=-1,turnKey=null,confirmation=null,ringKey='',usedKey='',rosterKey='',finishKey='',fishPosition=null;
 try{$('name').value=localStorage.getItem('ok:mp-name')||'';const settings=JSON.parse(localStorage.getItem('ok:settings')||'{}');sound.mute(!!settings.muted);$('buddy').value=settings.buddy||'krill';if(!$('buddy').value)$('buddy').value='krill'}catch{}
 $('code').value=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,8);
 const error=message=>$('error').textContent=message||'';
@@ -83,7 +83,7 @@ function drawRing(){
   const meter=seat.querySelector('.party-meter');meter.title=p.meter+' / '+room.heartsTarget+' extra-heart points';meter.firstChild.style.width=(p.meter/room.heartsTarget*100)+'%';
  }
  const a=coords(room.phase==='lobby'?room.seat:room.turn).angle;
- $('fish').style.left=(50+22*Math.cos(a))+'%';$('fish').style.top=(48+20*Math.sin(a))+'%';
+ const position={x:50+22*Math.cos(a),y:48+20*Math.sin(a)};const fish=$('fish');if(fishPosition&&Math.abs(position.x-fishPosition.x)>1)fish.style.setProperty('--face',position.x>fishPosition.x?'-1':'1');fish.style.left=position.x+'%';fish.style.top=position.y+'%';fishPosition=position;
  $('fish').classList.toggle('sleeping',room.phase==='lobby');
 }
 function show(next){
@@ -98,7 +98,7 @@ function show(next){
   const key=room.code+':'+room.turnId;if(key!==turnKey){turnKey=key;confirmation=null;$('answer').value='';$('submit').textContent='PASS →';$('note').textContent='';if(ownTurn()&&document.activeElement!==$('chat-message'))requestAnimationFrame(()=>focusAnswer($('answer')));else if(document.activeElement===$('answer'))$('answer').blur()}
   $('category').textContent='CATEGORY '+(room.category+1);$('prompt').textContent=room.prompt;
   $('turn-status').textContent=room.phase==='finished'?'MATCH COMPLETE':room.phase==='pop'?'POP!':ownTurn()?'YOUR TURN — PASS IT!':room.players[room.turn].name+' has the puffer';
-  drawRing();$('fish').style.setProperty('--inflate',String(1+room.tension*.6));$('fish').style.setProperty('--pulse',String(Math.max(.23,1-room.tension*.7))+'s');$('fish').classList.toggle('pop',room.phase==='pop'||room.phase==='finished');
+  drawRing();$('fish').style.setProperty('--inflate',String(1+room.tension*.55));$('fish').style.setProperty('--pulse',String(Math.max(.32,1.2-room.tension*.8))+'s');$('fish').style.setProperty('--worry',String(room.tension));$('fish').classList.toggle('pop',room.phase==='pop'||room.phase==='finished');
   $('fish-label').textContent=room.phase==='playing'?(ownTurn()?'QUICK!':'PASS THE PUFFER'):'POP!';
   const u=JSON.stringify([room.category,room.used]);if(u!==usedKey){usedKey=u;$('used-count').textContent=room.used.length;$('used').replaceChildren(...[...room.used].reverse().map(a=>{const li=document.createElement('li');li.style.color=TIERS[a.tier]?.color;li.textContent=a.answer+' · '+a.score;return li}))}
   const l=room.last;$('last').textContent=l?.type==='pass'?l.name+' · '+l.answer+' · +'+l.score+(l.extra?' · EXTRA HEART!':''):l?.type==='pop'?l.name+' lost a heart!':'';
@@ -106,6 +106,7 @@ function show(next){
   $('answer-form').hidden=room.phase==='finished';$('end').hidden=room.phase!=='finished';$('rematch').hidden=!room.host||room.rated;$('copy').hidden=room.rated;
   if(room.phase==='finished'){
    $('winner').textContent=room.players[room.winner]?.name+' WINS!';
+   if(finishKey!==room.matchId){finishKey=room.matchId;const me=room.players.find(p=>p.me),winner=room.players[room.winner];$('winner-buddy').src=buddySrc(winner||{});$('finish-kicker').textContent=winner?.me?'YOU ARE THE LAST DIVER AFLOAT':'LAST DIVER AFLOAT';const placements=room.placements||[];const rank=placements.find(r=>r.seat===room.seat)?.placement;$('finish-summary').textContent=(rank?'YOUR PLACE #'+rank+' · ':'')+(me?.total||0)+' RARITY POINTS';$('finish-placements').replaceChildren(...placements.map(r=>{const player=room.players[r.seat],li=document.createElement('li'),position=document.createElement('b'),img=document.createElement('img'),name=document.createElement('span'),score=document.createElement('small');li.className=player.me?'me':'';position.textContent='#'+r.placement;img.src=buddySrc(player);img.alt='';name.textContent=player.name+(player.me?' · YOU':'');score.textContent=player.total+' PTS';li.append(position,img,name,score);return li}));if(winner?.me)sound.event('krillion');}
    $('next-game').hidden=room.rated;$('next-queue').hidden=!room.rated;
    const ready=room.players.filter(p=>p.nextReady).length,me=room.players.find(p=>p.me);
    $('next-ready').textContent=ready+'/'+room.players.length+' divers ready';$('ready-next').textContent=me?.nextReady?'READY ✓ · CANCEL':'READY FOR NEXT GAME';

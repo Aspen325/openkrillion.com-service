@@ -20,7 +20,7 @@ async function client(name,viewport,isMobile=false){
 }
 async function phase(p,value){await p.waitForFunction(v=>document.body.dataset.partyPhase===v,value,{timeout:45000});}
 try{
- const home=await browser.newPage({viewport:{width:820,height:1180},hasTouch:true});await home.goto(base+'/');assert.equal(await home.locator('.home-party').getAttribute('href'),'/party.html');await home.close();
+ const home=await browser.newPage({viewport:{width:820,height:1180},hasTouch:true});await home.goto(base+'/');assert.equal(await home.locator('.home-party').getAttribute('href'),'/party.html');assert.equal(await home.locator('#mode-daily').getAttribute('aria-pressed'),'true');await home.locator('.home-party').click();await home.waitForURL('**/party.html');assert.equal(await home.locator('.party-mode-nav [aria-current=page]').textContent(),'PUFFER PARTY');await home.close();
  const a=await client('Audit Host',{width:1440,height:900}),b=await client('Audit Guest',{width:390,height:844},true);
  await a.locator('#visibility').selectOption('private');
  await a.locator('#capacity').selectOption('2');
@@ -43,17 +43,18 @@ try{
  await b.screenshot({path:out+'/mobile-match.png'});await a.screenshot({path:out+'/desktop-match.png'});
  assert.equal(await b.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
  await Promise.all([phase(a,'finished'),phase(b,'finished')]);
- assert.equal(await a.locator('#winner').textContent(),'Audit Guest WINS!');
+ assert.equal(await a.locator('#winner').textContent(),'Audit Guest WINS!');assert.equal(await a.locator('#finish-placements li').count(),2);assert.match(await a.locator('#finish-summary').textContent(),/YOUR PLACE #2/);
  assert.equal(await b.locator('#winner').textContent(),'Audit Guest WINS!');
  checks.push('private lobby, live room settings, visible empty seats, local diver anchoring, custom rules, turn ownership, hidden fuse, synchronized pop and winner, mobile width');
  await a.locator('#ready-next').click();await b.locator('#next-ready').getByText('1/2 divers ready',{exact:true}).waitFor();await b.locator('#ready-next').click();await Promise.all([phase(a,'playing'),phase(b,'playing')]);
  await b.reload();await b.waitForFunction(()=>!document.getElementById('room').hidden);assert.equal(await b.locator('#room-code').textContent(),code);
  checks.push('unanimous ready-vote rematch and reconnect');
- const c=await client('Quick A',{width:1200,height:850}),d=await client('Quick B',{width:390,height:844},true);
+ const c=await client('Quick A',{width:1180,height:820},true),d=await client('Quick B',{width:390,height:844},true);
  await c.locator('#quick-size').selectOption('2');await d.locator('#quick-size').selectOption('2');
  await c.locator('#quick').click();await phase(c,'lobby');
  await d.locator('#quick').click();await Promise.all([phase(c,'playing'),phase(d,'playing')]);
  assert.equal(await c.locator('#room-code').textContent(),await d.locator('#room-code').textContent());
  checks.push('two-client Quick Play auto-start');
+ await c.locator('#answer').fill('test draft');await c.setViewportSize({width:1180,height:420});await c.waitForFunction(()=>document.body.classList.contains('keyboard-open'));await c.waitForFunction(()=>{const r=document.getElementById('answer').getBoundingClientRect();return r.top>=visualViewport.offsetTop&&r.bottom<=visualViewport.offsetTop+visualViewport.height});assert.equal(await c.locator('#answer').inputValue(),'test draft');assert.equal(await c.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await c.screenshot({path:out+'/ipad-keyboard.png'});checks.push('iPad landscape keyboard resize preserves answer');
  assert.deepEqual(errors,[]);console.log(JSON.stringify({ok:true,checks,errors}));await writeFile(out+'/report.json',JSON.stringify({checks,errors},null,2));
 }finally{for(const c of contexts)await c.close();await browser.close();}

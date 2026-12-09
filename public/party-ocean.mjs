@@ -1,24 +1,29 @@
-// Original low-resolution procedural art, rendered only on resize.
+// Deterministic original pixel seabed: layered silhouettes, dithered sand,
+// faceted rocks and sparse coral. The image is drawn once per settled size.
 export function installPartyOcean(canvas){
- let width=0,height=0,frame=0;
- const ctx=canvas.getContext('2d',{alpha:false});
- if(!ctx)return;
+ let width=0,height=0,frame=0,lastKeyboard=false;
+ const ctx=canvas.getContext('2d',{alpha:false});if(!ctx)return;
  function draw(){
-  frame=0;const w=canvas.clientWidth,h=canvas.clientHeight;if(w<1||h<1||w===width&&h===height)return;
-  width=w;height=h;canvas.width=Math.ceil(w/3);canvas.height=Math.ceil(h/3);
+  frame=0;const w=canvas.clientWidth,h=canvas.clientHeight,keyboard=document.body.classList.contains('keyboard-open');if(w<1||h<1)return;
+  if(keyboard&&width===w&&height){lastKeyboard=true;return}
+  if(w===width&&h===height&&!lastKeyboard)return;lastKeyboard=false;width=w;height=h;
+  canvas.width=Math.ceil(w/3);canvas.height=Math.ceil(h/3);
   const W=canvas.width,H=canvas.height;let seed=91723;
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
   const px=(x,y,a,b,c)=>{ctx.fillStyle=c;ctx.fillRect(Math.floor(x),Math.floor(y),Math.ceil(a),Math.ceil(b))};
-  const horizon=Math.round(H*.22),g=ctx.createLinearGradient(0,0,0,H);
-  g.addColorStop(0,'#174569');g.addColorStop(.22,'#214e70');g.addColorStop(.25,'#345e7b');g.addColorStop(.7,'#345b73');g.addColorStop(1,'#142c40');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  for(let i=0;i<W*H*.22;i++){const x=rand()*W,y=horizon+rand()*(H-horizon);px(x,y,1+rand()*2,1,rand()<.55?'#7291a51c':'#061b3030')}
-  for(let j=0;j<13;j++){const y=horizon+(H-horizon)*(j/13)**1.8;ctx.fillStyle=j%2?'#a4c5d508':'#0e30451c';ctx.fillRect(0,y,W,1+Math.floor(j/4))}
-  function stone(x,y,r){for(let row=-r;row<=r*.4;row++){const a=Math.sqrt(Math.max(0,1-(row/r)**2))*r*1.2;px(x-a,y+row,a*2,1,row<-r*.5?'#3c627c':row<0?'#25465f':'#122d43')}px(x-r*.5,y-r*.65,r*.6,1,'#60849a66')}
-  function weed(x,y,size,side){for(let i=0;i<6;i++){const dx=(i-2.5)*size*.17;for(let j=0;j<size;j++){const t=j/size,xx=x+dx*t+Math.sin(t*2+i)*side*t*4;px(xx,y-j,1+Math.floor((1-t)*1.4),2,'#142f45');if(j%5===2&&j>4)px(xx+(i%2?-3:0),y-j,4,1,'#1c3f54')}}}
-  for(let x=-10;x<W+12;x+=7+rand()*11){const r=3+rand()*6;stone(x,horizon+rand()*4,r);if(rand()<.48)weed(x,horizon,8+rand()*21,1)}
-  for(const edge of [-1,1])for(let j=0;j<9;j++){const x=edge<0?rand()*W*.13:W-rand()*W*.13,y=H*(.8+rand()*.25),r=4+rand()*12;stone(x,y,r);if(rand()<.8)weed(x,y,12+rand()*25,edge)}
-  for(let i=0;i<Math.max(8,W/12);i++)px(rand()*W,rand()*horizon,1,1,'#b3d7df55');
+  const horizon=Math.round(H*.23),g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#244f70');g.addColorStop(.23,'#345f7e');g.addColorStop(.24,'#486d84');g.addColorStop(.68,'#36576d');g.addColorStop(1,'#192f43');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // A broad illuminated patch of sand with pixel-sized ripples.
+  for(let y=horizon;y<H;y++){const t=(y-horizon)/(H-horizon),spacing=5+Math.floor(t*11),offset=Math.sin(y*.17)*3;
+   for(let x=0;x<W;x+=spacing){if(rand()<.68)px(x+offset+rand()*4,y,1+Math.floor(rand()*3),1,rand()<.5?'#86a7b51b':'#0b283d29')}
+  }
+  for(let i=0;i<W*H*.12;i++)px(rand()*W,horizon+rand()*(H-horizon),1,1,rand()<.5?'#a0b8c21b':'#112c4328');
+  function rock(x,y,r,palette){const [light,mid,shadow]=palette;for(let j=-r;j<=r*.45;j++){const a=Math.sqrt(Math.max(0,1-(j/r)**2))*r*1.16,step=Math.round(a);px(x-step,y+j,step*2,1,j<-r*.55?light:j<0?mid:shadow);if(j>-r*.62&&j<0&&rand()<.35)px(x-step+2+rand()*step,y+j,2,1,light)}px(x-r*.45,y-r*.75,r*.7,1,'#8eabb744');}
+  function coral(x,y,size,color,accent){const branches=4+Math.floor(rand()*3);for(let i=0;i<branches;i++){const dx=(i-(branches-1)/2)*size*.28,len=size*(.45+rand()*.55);for(let j=0;j<len;j++){const t=j/len,xx=x+dx*t+Math.sin(i+t*3)*t*2;px(xx,y-j,t<.3?2:1,2,color);if(j>len*.4&&j%5===0){const side=i%2?1:-1;for(let k=0;k<4;k++)px(xx+side*k,y-j-k,1,2,accent)}}}}
+  const far=['#436780','#2d4f69','#203c55'],near=['#486e80','#2a495f','#122c40'];
+  for(let x=-12;x<W+12;x+=7+rand()*12){const rr=3+rand()*6;rock(x,horizon+rand()*4,rr,far);if(rand()<.65)coral(x,horizon,8+rand()*20,'#294a62','#35566c')}
+  for(const side of [-1,1])for(let j=0;j<11;j++){const x=side<0?rand()*W*.12:W-rand()*W*.12,y=H*(.63+rand()*.4),rr=4+rand()*12;rock(x,y,rr,near);if(rand()<.75)coral(x,y,12+rand()*26,'#19384b',rand()<.25?'#755c71':'#30576a')}
+  for(let i=0;i<Math.max(8,W/9);i++){const x=rand()*W,y=rand()*horizon;px(x,y,1,1,'#a8d8e555')}
  }
  const schedule=()=>{if(!frame)frame=requestAnimationFrame(draw)};
- const observer=new ResizeObserver(schedule);observer.observe(canvas);schedule();
+ new ResizeObserver(schedule).observe(canvas);window.visualViewport?.addEventListener('resize',schedule,{passive:true});document.addEventListener('focusout',schedule);schedule();
 }

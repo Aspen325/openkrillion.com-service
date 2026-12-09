@@ -39,12 +39,16 @@ export function pass(s,match,now){
  s.turn=nextAlive(s,s.turn);s.turnId++;s.deadline=Math.max(s.deadline,now+rule.passFloor);
  return s;
 }
+export function partyPlacements(s){
+ if(s.phase!=='finished')return [];
+ const winner=s.players.findIndex(p=>p.hearts>0);return [winner,...(s.eliminated||[]).slice().reverse()].filter((v,i,a)=>v>=0&&a.indexOf(v)===i).map((seat,i)=>({seat,placement:i+1}));
+}
 export function partyView(s,player,now,version){
  const seat=s.players.findIndex(p=>p.id===player);
  return {code:s.code,version,phase:s.phase,matchId:s.matchId||null,chat:s.chat||[],visibility:s.visibility||'private',quick:!!s.quick,rated:!!s.rated,capacity:s.capacity||10,host:s.host===player,seat,turn:s.turn,turnId:s.turnId,category:s.category,prompt:s.phase==='lobby'?null:s.puzzle.prompts[currentRound(s)].text,
   players:s.players.map((p,i)=>({seat:i,name:p.name,buddy:p.buddy||'krill',me:i===seat,host:p.id===s.host,hearts:p.hearts,meter:p.meter,total:p.total,nextReady:!!p.nextReady,...(s.rated?{rating:p.rating}: {})})),
   ratingResults:s.rated&&s.phase==='finished'?ratingResults(s).map(r=>({seat:s.players.findIndex(p=>p.id===r.player),placement:r.placement,delta:r.delta})):null,
-  used:s.used,last:s.last,serverNow:now,rules:rulesFor(s),heartsTarget:rulesFor(s).heartPoints,maxHearts:rulesFor(s).maxHearts,
+  placements:partyPlacements(s),used:s.used,last:s.last,serverNow:now,rules:rulesFor(s),heartsTarget:rulesFor(s).heartPoints,maxHearts:rulesFor(s).maxHearts,
   // The fuse length and absolute deadline stay server-only. This coarse visual age
   // is independent of the random duration, so it cannot reveal when the pop occurs.
   tension:s.phase==='playing'?Math.min(1,Math.max(0,(now-s.fuseStarted)/rulesFor(s).maxFuse)):0,
