@@ -122,3 +122,5 @@ body[data-party-phase] .party-title{margin:6px auto 12px}body[data-party-phase] 
 @media(prefers-reduced-motion:reduce){.party-page .party-fish img,.party-final-hero img{animation:none!important}}
 
 #party-unlock-banner{touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;cursor:pointer}.party-page #party-unlock-note{letter-spacing:.08em;color:#ffd166;margin:6px auto;max-width:420px}
+
+#party-unlock-banner{touch-action:none}

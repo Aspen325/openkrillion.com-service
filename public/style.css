@@ -270,3 +270,5 @@ body.keyboard-open .guide-toggle{display:none}
 
 /* The title stays click-through during gameplay; only the menu accepts secret taps. */
 body[data-phase="intro"] #unlock-banner{pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}#unlock-banner.buddy-unlocked .hero-word{color:#ffe1a0;text-shadow:-3px 2px #a66e35,3px -2px #fff3b4,0 0 28px #ffd16688}.buddy-unlock-note{color:#ffd166;border:1px solid #aa8549;padding:9px;text-align:center;letter-spacing:.08em;background:#252a32;font-size:17px}
+
+body[data-phase='intro'] #unlock-banner,body[data-phase='intro'] #unlock-banner *{touch-action:none;user-select:none;-webkit-user-select:none}

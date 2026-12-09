@@ -54,7 +54,7 @@ async function api(action,data){
 }
 const ownTurn=()=>room?.phase==='playing'&&room.turn===room.seat;
 installPartyOcean($('party-ocean'));
-bindBuddyUnlock($('party-unlock-banner'),{enabled:()=>!room,onUnlock:()=>{$('party-unlock-note').hidden=false;void sound.init().then(()=>sound.event('krillion'));$('buddy').focus({preventScroll:true})}});
+bindBuddyUnlock($('party-unlock-banner'),{enabled:()=>!room,onUnlock:()=>{$('party-unlock-note').hidden=false;void sound.init().then(()=>sound.event('krillion')).catch(()=>{});$('buddy').focus({preventScroll:true})}});
 $('party-sound').onclick=()=>{sound.mute(!sound.muted);$('party-sound').textContent=sound.muted?'×':'◀Ⅰ';$('party-sound').setAttribute('aria-pressed',String(sound.muted));try{const settings=JSON.parse(localStorage.getItem('ok:settings')||'{}');settings.muted=sound.muted;localStorage.setItem('ok:settings',JSON.stringify(settings))}catch{}void sound.init()};
 $('party-sound').setAttribute('aria-pressed',String(sound.muted));$('party-sound').textContent=sound.muted?'×':'◀Ⅰ';
 const previewBuddy=()=>{$('buddy-preview').src=buddySrc({buddy:$('buddy').value})};$('buddy').onchange=previewBuddy;previewBuddy();
