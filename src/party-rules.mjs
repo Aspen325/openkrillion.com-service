@@ -11,13 +11,13 @@ export function nextAlive(s,from){
 }
 export function startMatch(s,now,fuse=randomFuse){
  s.phase='playing';s.matchId=crypto.randomUUID();s.eliminated=[];s.category=0;s.editionStart=0;s.editionsSeen=s.puzzle.originalDate?[s.puzzle.originalDate]:[];s.turn=0;s.turnId=(s.turnId||0)+1;s.used=[];s.last=null;s.deadline=now+fuse(rulesFor(s));s.fuseStarted=now;
- for(const p of s.players){p.hearts=rulesFor(s).startHearts;p.meter=0;p.total=0}
+ for(const p of s.players){p.hearts=rulesFor(s).startHearts;p.meter=0;p.total=0;p.nextReady=false}
  return s;
 }
 export function advance(s,now,fuse=randomFuse){
  if(s.phase==='playing'&&now>=s.deadline){
   const victim=s.players[s.turn];victim.hearts=Math.max(0,victim.hearts-1);if(victim.hearts===0)(s.eliminated||=[]).push(s.turn);
-  s.last={type:'pop',seat:s.turn,name:victim.name};s.turnId++;
+  s.last={type:'pop',seat:s.turn,name:victim.name,eliminated:victim.hearts===0};s.turnId++;
   if(s.players.filter(p=>p.hearts>0).length<=1){s.phase='finished';s.deadline=null;return true}
   s.phase='pop';s.deadline=now+POP_MS;return true;
  }
@@ -41,8 +41,8 @@ export function pass(s,match,now){
 }
 export function partyView(s,player,now,version){
  const seat=s.players.findIndex(p=>p.id===player);
- return {code:s.code,version,phase:s.phase,visibility:s.visibility||'private',quick:!!s.quick,rated:!!s.rated,capacity:s.capacity||10,host:s.host===player,seat,turn:s.turn,turnId:s.turnId,category:s.category,prompt:s.phase==='lobby'?null:s.puzzle.prompts[currentRound(s)].text,
-  players:s.players.map((p,i)=>({seat:i,name:p.name,buddy:p.buddy||'krill',me:i===seat,host:p.id===s.host,hearts:p.hearts,meter:p.meter,total:p.total,...(s.rated?{rating:p.rating}: {})})),
+ return {code:s.code,version,phase:s.phase,matchId:s.matchId||null,chat:s.chat||[],visibility:s.visibility||'private',quick:!!s.quick,rated:!!s.rated,capacity:s.capacity||10,host:s.host===player,seat,turn:s.turn,turnId:s.turnId,category:s.category,prompt:s.phase==='lobby'?null:s.puzzle.prompts[currentRound(s)].text,
+  players:s.players.map((p,i)=>({seat:i,name:p.name,buddy:p.buddy||'krill',me:i===seat,host:p.id===s.host,hearts:p.hearts,meter:p.meter,total:p.total,nextReady:!!p.nextReady,...(s.rated?{rating:p.rating}: {})})),
   ratingResults:s.rated&&s.phase==='finished'?ratingResults(s).map(r=>({seat:s.players.findIndex(p=>p.id===r.player),placement:r.placement,delta:r.delta})):null,
   used:s.used,last:s.last,serverNow:now,rules:rulesFor(s),heartsTarget:rulesFor(s).heartPoints,maxHearts:rulesFor(s).maxHearts,
   // The fuse length and absolute deadline stay server-only. This coarse visual age

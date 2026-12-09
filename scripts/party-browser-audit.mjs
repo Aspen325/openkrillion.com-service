@@ -34,6 +34,7 @@ try{
  await b.locator('#code').fill(code);await b.locator('#join').click();await phase(b,'lobby');
  await a.waitForFunction(()=>!document.getElementById('start').disabled);assert.equal(await b.locator('#ring .party-seat.empty').count(),0);assert.equal(await b.locator('#ring .party-seat.local').count(),1);await b.screenshot({path:out+'/mobile-lobby.png'});
  assert.match(await b.locator('#room-rules').textContent(),/1 starting hearts/);
+ await a.locator('#tab-chat').click();await b.locator('#tab-chat').click();await a.locator('#chat-message').fill('<hello>');await a.locator('#chat-send').click();await b.locator('#chat-log').getByText('<hello>',{exact:true}).waitFor();assert.equal(await b.locator('#chat-log hello').count(),0);await b.locator('#chat-hide').click();assert.match(await b.locator('#chat-log').textContent(),/Chat hidden/);await b.locator('#chat-hide').click();await b.locator('#tab-players').click();await a.locator('#tab-players').click();checks.push('member chat synchronization, literal rendering, local hide');
  await a.locator('#start').click();await Promise.all([phase(a,'playing'),phase(b,'playing')]);
  assert.equal(await a.locator('#answer').isEnabled(),true);
  assert.equal(await b.locator('#answer').isEnabled(),false);
@@ -45,9 +46,9 @@ try{
  assert.equal(await a.locator('#winner').textContent(),'Audit Guest WINS!');
  assert.equal(await b.locator('#winner').textContent(),'Audit Guest WINS!');
  checks.push('private lobby, live room settings, visible empty seats, local diver anchoring, custom rules, turn ownership, hidden fuse, synchronized pop and winner, mobile width');
- await a.locator('#rematch').click();await Promise.all([phase(a,'playing'),phase(b,'playing')]);
+ await a.locator('#ready-next').click();await b.locator('#next-ready').getByText('1/2 divers ready',{exact:true}).waitFor();await b.locator('#ready-next').click();await Promise.all([phase(a,'playing'),phase(b,'playing')]);
  await b.reload();await b.waitForFunction(()=>!document.getElementById('room').hidden);assert.equal(await b.locator('#room-code').textContent(),code);
- checks.push('rematch');
+ checks.push('unanimous ready-vote rematch and reconnect');
  const c=await client('Quick A',{width:1200,height:850}),d=await client('Quick B',{width:390,height:844},true);
  await c.locator('#quick-size').selectOption('2');await d.locator('#quick-size').selectOption('2');
  await c.locator('#quick').click();await phase(c,'lobby');

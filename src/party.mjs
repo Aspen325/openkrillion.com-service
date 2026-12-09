@@ -124,6 +124,9 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
     if(s.host===id)s.host=s.players[0].id;
     if(!await save(db,code,row.version,s))continue;
    }
+   if(s.phase==='finished'&&!s.rated&&s.players[index].nextReady){
+    s.players[index].nextReady=false;if(!await save(db,code,row.version,s))continue;
+   }
    // Leaving an active game does not pause it or affect other players.
    return json({left:true});
   }
@@ -138,6 +141,28 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
   if(s.rated&&s.phase==='finished')await settleRatings(db,s,now());
   const view=()=>partyView(s,id,now(),row.version);
   if(action==='status'||action==='join')return json(view(),200,action==='join'?cookie(id,url):{});
+  if(action==='chat'){
+   const message=typeof data.message==='string'?data.message.replace(/[\u0000-\u001f\u007f]/g,' ').trim():'';
+   if(!message||message.length>160)return fail('Enter a message of 1–160 characters.');
+   const sender=s.players[index];
+   if(sender.lastChatAt!=null&&time-sender.lastChatAt<1800)return fail('Please slow down.',429);
+   sender.lastChatAt=time;
+   const messages=s.chat||[];
+   s.chat=[...messages,{id:(s.chatSeq||0)+1,name:sender.name,buddy:sender.buddy||'krill',message,at:time}].slice(-40);s.chatSeq=(s.chatSeq||0)+1;
+   if(!await save(db,code,row.version,s))continue;
+   return json(partyView(s,id,now(),row.version+1));
+  }
+  if(action==='ready'){
+   if(s.rated||s.phase!=='finished'||data.matchId!==s.matchId)return fail('That match is no longer accepting rematch votes.',409);
+   s.players[index].nextReady=data.ready===true;
+   if(s.players.length>=2&&s.players.every(p=>p.nextReady)){
+    const puzzle=await puzzleFor(env,s.editionsSeen||[]);
+    if(!puzzle?.prompts?.length)return fail('Question bank unavailable.',503);
+    s.puzzle=puzzle;s.order=shuffle(puzzle.prompts.length);startMatch(s,now(),fuse);
+   }
+   if(!await save(db,code,row.version,s))continue;
+   return json(partyView(s,id,now(),row.version+1));
+  }
   if(action==='settings'){
    if(s.host!==id||s.quick||s.phase!=='lobby')return fail('Only the host of a waiting room can edit its settings.',403);
    const cap=Number(data.capacity??capacity(s));if(!Number.isInteger(cap)||cap<Math.max(2,s.players.length)||cap>MAX_PLAYERS)return fail('Seats must fit all joined players.',409);

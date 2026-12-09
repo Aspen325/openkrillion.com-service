@@ -292,3 +292,23 @@ test('host can edit room rules before the match; guests and active rooms cannot'
  async function call(c,action,data){const url=new URL('https://example.vercel.app/api/party/'+action);const res=await party(new Request(url,{method:'POST',body:JSON.stringify(data)}),{DB:db},url,c.id,{puzzleFor:async()=>puzzle,limit:async()=>true,now:()=>time,fuse:()=>20000});const cookie=res.headers.get('Set-Cookie');if(cookie)c.id=cookie.match(/ok_player=([^;]+)/)[1];return {status:res.status,body:await res.json()}}
  try{const r=await call(a,'create',{name:'A'}),code=r.body.code;assert.equal(r.body.capacity,6);await call(b,'join',{name:'B',code});assert.equal((await call(b,'settings',{code,capacity:4})).status,403);const updated=await call(a,'settings',{code,capacity:4,visibility:'public',rules:{startHearts:3}});assert.equal(updated.body.capacity,4);assert.equal(updated.body.visibility,'public');assert.equal(updated.body.rules.startHearts,3);assert.equal((await call(a,'settings',{code,capacity:1})).status,409);assert.equal((await call(a,'start',{code})).body.players[0].hearts,3);assert.equal((await call(a,'settings',{code,capacity:4})).status,403)}finally{sqlite.close()}
 });
+
+
+test('room chat is member-only, bounded, and rate limited; casual ready votes start one new game',async()=>{
+ const {sqlite,db}=fixture(),{party}=await import('../src/party.mjs');let time=1000000000;const a={},b={},outsider={};const puzzle={prompts:[{text:'Countries',answers:[]}]};
+ async function call(c,action,data){const url=new URL('https://example.vercel.app/api/party/'+action);const res=await party(new Request(url,{method:'POST',body:JSON.stringify(data)}),{DB:db},url,c.id,{puzzleFor:async()=>puzzle,limit:async()=>true,now:()=>time,fuse:()=>10000});const cookie=res.headers.get('Set-Cookie');if(cookie)c.id=cookie.match(/ok_player=([^;]+)/)[1];return {status:res.status,body:await res.json()}}
+ try{
+ const r=await call(a,'create',{name:'A',rules:{startHearts:1,maxHearts:1}}),code=r.body.code;await call(b,'join',{name:'B',code});
+ assert.equal((await call(outsider,'chat',{code,message:'hello'})).status,403);
+ assert.equal((await call(a,'chat',{code,message:'x'.repeat(161)})).status,400);
+ const message=await call(a,'chat',{code,message:'<b>hello</b>'});assert.equal(message.body.chat[0].message,'<b>hello</b>');assert.equal(message.body.chat[0].name,'A');assert.ok(!JSON.stringify(message.body.chat).includes(a.id));
+ assert.equal((await call(a,'chat',{code,message:'spam'})).status,429);
+ assert.equal((await call(b,'status',{code})).body.chat.length,1);
+ for(let i=0;i<42;i++){time+=1800;await call(a,'chat',{code,message:'hello '+i})}
+ assert.equal((await call(b,'status',{code})).body.chat.length,40);
+ const playing=(await call(a,'start',{code})).body;time+=10000;
+ const finished=(await call(b,'status',{code})).body;assert.equal(finished.phase,'finished');
+ const ready=(await call(a,'ready',{code,matchId:playing.matchId,ready:true})).body;assert.equal(ready.phase,'finished');assert.equal(ready.players[0].nextReady,true);
+ const next=(await call(b,'ready',{code,matchId:playing.matchId,ready:true})).body;assert.equal(next.phase,'playing');assert.notEqual(next.matchId,playing.matchId);assert.ok(next.players.every(p=>!p.nextReady));assert.equal((await call(b,'ready',{code,matchId:playing.matchId,ready:true})).status,409);
+ }finally{sqlite.close()}
+});

@@ -173,6 +173,14 @@
     {
       "source": "/api/party/settings",
       "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fsettings"
+    },
+    {
+      "source": "/api/party/chat",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fchat"
+    },
+    {
+      "source": "/api/party/ready",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fready"
     }
   ],
   "headers": [
