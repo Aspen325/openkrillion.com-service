@@ -137,3 +137,43 @@ test('multiplayer room ownership, synchronized clock, duplicate answers and expi
   assert.equal((await call(host,'status')).status,404);
  }finally{sqlite.close();}
 });
+
+
+test('Puffer Party rooms keep fuse private, enforce turn ownership and duplicate prevention across passes',async()=>{
+ const {sqlite,db}=fixture();
+ const {party}=await import('../src/party.mjs');
+ let time=1000000000,room;
+ const host={id:null},guest={id:null},outsider={id:null};
+ const puzzle={prompts:[{text:'Countries',answers:[{answer:'Democratic Republic of the Congo',tier:'rare'},{answer:'China',tier:'schooler'},{answer:'Canada',tier:'plankton'}]}]};
+ const call=async(client,action,data)=>{
+  const url=new URL('https://example.vercel.app/api/party/'+action+(data===undefined?'?code='+room.code:''));
+  const req=new Request(url,data===undefined?{}:{method:'POST',body:JSON.stringify(data),headers:{Origin:url.origin}});
+  const res=await party(req,{DB:db},url,client.id,{puzzleFor:async()=>puzzle,limit:async()=>true,now:()=>time,fuse:()=>20000});
+  const cookie=res.headers.get('Set-Cookie');if(cookie)client.id=cookie.match(/ok_player=([^;]+)/)[1];
+  return {status:res.status,body:await res.json()};
+ };
+ try{
+  room=(await call(host,'create',{name:'Host'})).body;
+  assert.equal(room.phase,'lobby');
+  assert.equal((await call(host,'start',{code:room.code})).status,409);
+  assert.equal((await call(guest,'join',{code:room.code,name:'Guest'})).body.players.length,2);
+  assert.equal((await call(guest,'start',{code:room.code})).status,403);
+  room=(await call(host,'start',{code:room.code})).body;
+  assert.equal(room.phase,'playing');assert.equal(room.turn,0);
+  assert.equal((await call(outsider,'status')).status,403);
+  assert.equal((await call(guest,'answer',{code:room.code,turnId:room.turnId,answer:'China'})).status,409);
+  assert.ok(!('deadline' in room));assert.ok(!JSON.stringify(room).includes(host.id));
+  const request={code:room.code,turnId:room.turnId,answer:'DRC',confirm:true};
+  const results=await Promise.all([call(host,'answer',request),call(host,'answer',request)]);
+  assert.equal(results.filter(r=>r.body.accepted).length,1);
+  room=(await call(guest,'status')).body;
+  assert.equal(room.used.length,1);assert.equal(room.turn,1);
+  assert.equal((await call(guest,'answer',{code:room.code,turnId:room.turnId,answer:'Democratic Republic of the Congo'})).body.rejected,true);
+  time+=19000;
+  room=(await call(guest,'answer',{code:room.code,turnId:room.turnId,answer:'China'})).body.state;
+  assert.equal(room.turn,0);
+  time+=1000;assert.equal((await call(host,'status')).body.phase,'playing');
+  time+=7000;room=(await call(host,'status')).body;assert.equal(room.phase,'pop');assert.equal(room.players[0].hearts,1);
+  time+=2400;room=(await call(guest,'status')).body;assert.equal(room.phase,'playing');assert.equal(room.category,1);assert.equal(room.used.length,0);
+ }finally{sqlite.close()}
+});

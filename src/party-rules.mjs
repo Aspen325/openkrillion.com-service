@@ -18,7 +18,7 @@ export function advance(s,now,fuse=randomFuse){
   s.phase='pop';s.deadline=now+POP_MS;return true;
  }
  if(s.phase==='pop'&&now>=s.deadline){
-  s.turn=nextAlive(s,s.turn);s.category++;s.used=[];s.phase='playing';s.deadline=now+fuse();s.fuseStarted=now;s.turnId++;return true;
+  s.turn=nextAlive(s,s.turn);s.category++;s.used=[];s.last=null;s.phase='playing';s.deadline=now+fuse();s.fuseStarted=now;s.turnId++;return true;
  }
  return false;
 }
