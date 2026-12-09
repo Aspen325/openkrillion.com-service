@@ -27,7 +27,15 @@ try{
  await home(p);await p.waitForTimeout(3400);assert.equal((await state(p)).phase,'intro');
  await p.locator('#resume-btn').click();await phase(p,'landed');assert.equal((await state(p)).results.length,2);
  checks.push('leaving during descent cancels animation without losing score');
- await home(p);await p.locator('#archive-edition').selectOption('2026-07-16');await p.locator('#practice-btn').click();await phase(p,'answering');
+ await home(p);const oldRun=await p.evaluate(()=>JSON.parse(localStorage.getItem('ok:run')).runId);
+ await p.locator('#archive-edition').selectOption('2026-07-16');
+ const startRequest=p.waitForRequest(r=>r.url().endsWith('/api/start')&&r.method()==='POST');
+ await p.locator('#start-btn').click();
+ assert.deepEqual((await startRequest).postDataJSON(),{practice:true,edition:'2026-07-16'});
+ await phase(p,'answering');
+ assert.equal((await state(p)).round,0);assert.equal((await state(p)).results.length,0);assert.equal((await state(p)).mode,'practice');
+ assert.notEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('ok:run')).runId),oldRun);
+ checks.push('changing historical edition and pressing primary dive starts a new run');
  await p.locator('#answer').fill('kagnaroo');await p.locator('#submit-btn').click();await p.waitForFunction(()=>document.getElementById('answer-status').textContent.includes('corrects to'));
  assert.equal((await p.locator('#answer').inputValue()).toLowerCase(),'kangaroo');await p.locator('#submit-btn').click();await phase(p,'landed');
  await home(p);await p.reload();await p.locator('#resume-btn').waitFor({state:'visible'});await p.locator('#resume-btn').click();await phase(p,'landed');
@@ -42,7 +50,7 @@ try{
  checks.push('mobile return/resume and reduced motion');
  // Two real clients, then leave while the host start request is pending.
  const host=await c.newPage(),guest=await mobile.newPage();await host.goto(base+'/multiplayer.html');await guest.goto(base+'/multiplayer.html');
- await host.locator('#name').fill('QOL Host');await host.locator('#archive-edition').selectOption('daily');await host.locator('#create').click();await host.locator('#room').waitFor({state:'visible'});
+ await host.locator('#name').fill('QOL Host');await host.locator('#create').click();await host.locator('#room').waitFor({state:'visible'});
  const code=await host.locator('#room-code').textContent();await guest.locator('#name').fill('QOL Guest');await guest.locator('#code').fill(code);await guest.locator('#join').click();await guest.locator('#room').waitFor({state:'visible'});
  await host.waitForFunction(()=>!document.getElementById('start').disabled);
  await host.route('**/api/multiplayer/start',async route=>{const response=await route.fetch();await new Promise(r=>setTimeout(r,900));await route.fulfill({response});});
