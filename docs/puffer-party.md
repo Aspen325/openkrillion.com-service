@@ -15,3 +15,5 @@ The preview build also attempts a full isolated browser acceptance run after uni
 Vercel's build image lacks libnspr4 for the regular Playwright browser. The branch verification build uses a pinned serverless Chromium installed only under /tmp; the normal local browser command remains unchanged.
 
 Mobile viewport handling is shared by all game modes. Height-only changes retain the ocean canvas backing buffer, and compact typing controls use the visual viewport. Touch users tap to focus rather than receiving forced keyboard focus. Puffer Party puts the question and answer together ahead of the arena on touch screens.
+
+Visual overhaul: reference-informed full seabed arena visible in lobby and match, empty stone seats, local diver anchored at the bottom, original procedural pixel ocean, persistent seat DOM, animated puffer and heart meters, compact HUD and first-class home/results entry. The reference was the official public lobby and published desktop/mobile waiting-room screenshots; original assets are not redistributed. The active original match could not be inspected interactively.
