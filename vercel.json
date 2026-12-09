@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci --include=dev",
-  "buildCommand": "npm test && npm run build && npm run check && npm install --prefix /tmp/openkrillion-browser --no-save --package-lock=false --ignore-scripts @sparticuz/chromium@153.0.0 && PARTY_SERVERLESS_CHROMIUM=/tmp/openkrillion-browser AWS_EXECUTION_ENV=AWS_Lambda_nodejs24.x npm run test:party-browser:isolated",
+  "buildCommand": "npm run verify:preview",
   "outputDirectory": "public",
   "functions": {
     "api/index.mjs": {

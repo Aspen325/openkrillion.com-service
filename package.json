@@ -17,7 +17,8 @@
     "test:mobile": "node scripts/mobile-flow-audit.mjs",
     "test:art": "node scripts/art-audit.mjs",
     "test:party-browser": "node scripts/party-browser-audit.mjs",
-    "test:party-browser:isolated": "node scripts/party-browser-isolated.mjs"
+    "test:party-browser:isolated": "node scripts/party-browser-isolated.mjs",
+    "verify:preview": "npm test && npm run build && npm run check && npm install --prefix /tmp/openkrillion-browser --no-save --package-lock=false --ignore-scripts @sparticuz/chromium@153.0.0 && PARTY_SERVERLESS_CHROMIUM=/tmp/openkrillion-browser AWS_EXECUTION_ENV=AWS_Lambda_nodejs24.x npm run test:party-browser:isolated"
   },
   "devDependencies": {
     "wrangler": "4.151.1",
