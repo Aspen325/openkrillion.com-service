@@ -169,6 +169,10 @@
     {
       "source": "/api/party/rating",
       "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Frating"
+    },
+    {
+      "source": "/api/party/settings",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fsettings"
     }
   ],
   "headers": [

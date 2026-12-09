@@ -60,7 +60,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
   const rated=action==='rated',quick=action==='quick'||rated,publicRoom=!rated&&(quick||data.visibility==='public');
   const stats=rated?await ratingFor(db,id):null,band=rated?ratingBand(stats.rating):null;
   const rules=quick?DEFAULT_RULES:roomRules(data.rules);
-  const cap=Number(data.capacity??(quick?2:10));
+  const cap=Number(data.capacity??(quick?2:6));
   if(quick?!sizes.has(cap):!Number.isInteger(cap)||cap<2||cap>MAX_PLAYERS)return fail('Invalid room size.');
   let puzzle;
   for(let attempt=0;attempt<8;attempt++){
@@ -138,6 +138,14 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
   if(s.rated&&s.phase==='finished')await settleRatings(db,s,now());
   const view=()=>partyView(s,id,now(),row.version);
   if(action==='status'||action==='join')return json(view(),200,action==='join'?cookie(id,url):{});
+  if(action==='settings'){
+   if(s.host!==id||s.quick||s.phase!=='lobby')return fail('Only the host of a waiting room can edit its settings.',403);
+   const cap=Number(data.capacity??capacity(s));if(!Number.isInteger(cap)||cap<Math.max(2,s.players.length)||cap>MAX_PLAYERS)return fail('Seats must fit all joined players.',409);
+   s.capacity=cap;s.rules=roomRules({...s.rules,...data.rules});
+   if(['public','private'].includes(data.visibility))s.visibility=data.visibility;
+   if(!await save(db,code,row.version,s))continue;
+   return json(partyView(s,id,now(),row.version+1));
+  }
   if(action==='start'||action==='rematch'){
    if(s.host!==id)return fail('Only the host can start.',403);
    if(s.rated&&action==='rematch')return fail('Join Rated matchmaking again for a new opponent.',409);

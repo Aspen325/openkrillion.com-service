@@ -5,7 +5,7 @@ import {installPartyOcean} from './party-ocean.mjs';
 const $=id=>document.getElementById(id),sound=new Sound();
 const buddies=new Set(['krill','krill-gold','schooler','rare','deepcut','evil']);
 const buddySrc=p=>'/assets/'+(buddies.has(p.buddy)?p.buddy:'krill')+'.svg';
-let room=null,busy=false,polling=false,timer=null,lastVersion=-1,turnKey=null,confirmation=null,ringKey='',usedKey='';
+let room=null,busy=false,polling=false,timer=null,lastVersion=-1,turnKey=null,confirmation=null,ringKey='',usedKey='',rosterKey='';
 try{$('name').value=localStorage.getItem('ok:mp-name')||'';const settings=JSON.parse(localStorage.getItem('ok:settings')||'{}');sound.mute(!!settings.muted);$('buddy').value=settings.buddy||'krill';if(!$('buddy').value)$('buddy').value='krill'}catch{}
 $('code').value=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,8);
 const error=message=>$('error').textContent=message||'';
@@ -19,15 +19,18 @@ $('party-sound').onclick=()=>{sound.mute(!sound.muted);$('party-sound').textCont
 $('party-sound').setAttribute('aria-pressed',String(sound.muted));$('party-sound').textContent=sound.muted?'×':'◀Ⅰ';
 const previewBuddy=()=>{$('buddy-preview').src=buddySrc({buddy:$('buddy').value})};$('buddy').onchange=previewBuddy;previewBuddy();
 $('help-toggle').onclick=()=>{$('room-help').hidden=!$('room-help').hidden};
+$('edit-rules').onclick=()=>{if(!room?.host||room.phase!=='lobby')return;const r=room.rules;$('edit-visibility').value=room.visibility;for(const [id,value] of Object.entries({'edit-lives':r.startHearts,'edit-seats':room.capacity,'edit-floor':r.passFloor/1000,'edit-cap':r.maxHearts,'edit-points':r.heartPoints,'edit-min':r.minFuse/1000,'edit-max':r.maxFuse/1000}))$(id).value=value;$('settings-error').textContent='';$('room-settings').showModal()};
+$('close-rules').onclick=()=>$('room-settings').close();
+$('save-rules').onclick=async()=>{if(busy||!room)return;busy=true;$('save-rules').disabled=true;const n=id=>Number($(id).value);try{show(await api('settings',{code:room.code,visibility:$('edit-visibility').value,capacity:n('edit-seats'),rules:{startHearts:n('edit-lives'),maxHearts:n('edit-cap'),heartPoints:n('edit-points'),minFuse:n('edit-min')*1000,maxFuse:n('edit-max')*1000,passFloor:n('edit-floor')*1000}}));$('room-settings').close()}catch(e){$('settings-error').textContent=e.message}finally{busy=false;$('save-rules').disabled=false;controls();void poll()}};
 function controls(){
  $('answer').disabled=!ownTurn();$('answer').placeholder=ownTurn()?'Name something…':'Wait for the puffer…';$('submit').disabled=!ownTurn()||busy||!$('answer').value.trim();
  $('start').disabled=busy||room?.players.length<2;$('rematch').disabled=busy;
 }
 function drawRing(){
  const n=room.phase==='lobby'?room.capacity:room.players.length;
- const ring=$('ring');ring.dataset.count=n;const key=JSON.stringify([room.players,room.turn,room.phase,n]);if(key===ringKey)return;ringKey=key;
+ const ring=$('ring');ring.dataset.count=n;const key=JSON.stringify([room.players,room.turn,room.phase,n,room.seat]);if(key===ringKey)return;ringKey=key;
  // The local player stays at the bottom of the arena; empty seats remain visible in the lobby.
- const coords=i=>{const a=Math.PI/2+(i-room.seat)*2*Math.PI/n;return {x:50+35*Math.cos(a),y:54+32*Math.sin(a),angle:a}};
+ const coords=i=>{const a=Math.PI/2+(i-room.seat)*2*Math.PI/n;return {x:50+35*Math.cos(a),y:48+32*Math.sin(a),angle:a}};
  for(const child of [...ring.children])if(Number(child.dataset.seat)>=n)child.remove();
  for(let i=0;i<n;i++){
   const p=room.players[i],pos=coords(i);let seat=ring.querySelector('[data-seat="'+i+'"]');
@@ -42,7 +45,7 @@ function drawRing(){
   const meter=seat.querySelector('.party-meter');meter.title=p.meter+' / '+room.heartsTarget+' extra-heart points';meter.firstChild.style.width=(p.meter/room.heartsTarget*100)+'%';
  }
  const a=coords(room.phase==='lobby'?room.seat:room.turn).angle;
- $('fish').style.left=(50+22*Math.cos(a))+'%';$('fish').style.top=(54+20*Math.sin(a))+'%';
+ $('fish').style.left=(50+22*Math.cos(a))+'%';$('fish').style.top=(48+20*Math.sin(a))+'%';
  $('fish').classList.toggle('sleeping',room.phase==='lobby');
 }
 function show(next){
@@ -50,9 +53,9 @@ function show(next){
  const prior=room,changed=next.version!==lastVersion;room=next;lastVersion=next.version;
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
  document.body.dataset.partyPhase=room.phase;$('lobby').hidden=room.phase!=='lobby';$('match').hidden=room.phase==='lobby';
- const rule=room.rules;$('room-rules').textContent=rule?rule.startHearts+' starting hearts · '+rule.maxHearts+' cap · '+rule.heartPoints+' pts per heart · '+rule.minFuse/1000+'–'+rule.maxFuse/1000+'s fuse · '+rule.passFloor/1000+'s pass floor':'';
+ const rule=room.rules;$('room-rules').textContent=rule?rule.startHearts+' starting hearts · '+rule.passFloor/1000+'s min. turn · '+room.capacity+' seats · '+rule.heartPoints+' points / heart · '+rule.maxHearts+' heart cap':'';$('edit-rules').hidden=!room.host||room.quick||room.phase!=='lobby';
  $('room-visibility').textContent=room.rated?'RATED':room.visibility.toUpperCase();$('room-phase').textContent=room.phase==='lobby'?'LOBBY':room.phase==='finished'?'FINISHED':room.phase==='pop'?'POP!':'IN PLAY';$('ready-label').textContent=room.phase==='lobby'?'READY':'AFLOAT';$('ready-count').textContent=(room.phase==='lobby'?room.players.length:room.players.filter(p=>p.hearts>0).length)+'/'+(room.phase==='lobby'?room.capacity:room.players.length);$('alive-count').textContent=room.players.length;$('answer-log').hidden=room.phase==='lobby';$('answer-form').hidden=room.phase==='lobby'||room.phase==='finished';drawRing();if(room.phase==='lobby'){$('fish').classList.remove('pop');$('fish').style.setProperty('--inflate','1');$('fish-label').textContent='Z z z';$('last').textContent='';$('end').hidden=true;}
- $('start').hidden=!room.host||room.quick;$('copy').hidden=room.rated;$('lobby-note').textContent=room.quick?(room.rated?'Rated · ':'Quick Play · ')+room.players.length+' / '+room.capacity+' divers · starts automatically when full.':(room.visibility==='public'?'Public room · ':'Private room · ')+'Host can start with two or more players ('+room.players.length+'/'+room.capacity+').';$('lobby-members').replaceChildren(...room.players.map(p=>{const el=document.createElement('div');el.className='party-player-row'+(p.hearts===0?' out':'');const img=document.createElement('img');img.src=buddySrc(p);img.alt='';const label=document.createElement('span');label.textContent=p.name+(p.host?' · HOST':'')+(p.me?' · YOU':'');const count=document.createElement('b');count.textContent=room.phase==='lobby'?'READY':'♥ '+p.hearts;el.append(img,label,count);return el}));
+ $('start').hidden=!room.host||room.quick;$('copy').hidden=room.rated;$('lobby-note').textContent=room.quick?(room.rated?'Rated · ':'Quick Play · ')+room.players.length+' / '+room.capacity+' divers · starts automatically when full.':(room.visibility==='public'?'Public room · ':'Private room · ')+'Host can start with two or more players ('+room.players.length+'/'+room.capacity+').';const roster=JSON.stringify([room.phase==='lobby',room.players]);if(roster!==rosterKey){rosterKey=roster;$('lobby-members').replaceChildren(...room.players.map(p=>{const el=document.createElement('div');el.className='party-player-row'+(p.hearts===0?' out':'');const img=document.createElement('img');img.src=buddySrc(p);img.alt='';const label=document.createElement('span');label.textContent=p.name+(p.host?' · HOST':'')+(p.me?' · YOU':'');const count=document.createElement('b');count.textContent=room.phase==='lobby'?'READY':'♥ '+p.hearts;el.append(img,label,count);return el}));}
  if(room.phase!=='lobby'){
   const key=room.code+':'+room.turnId;if(key!==turnKey){turnKey=key;confirmation=null;$('answer').value='';$('submit').textContent='PASS →';$('note').textContent='';if(ownTurn())requestAnimationFrame(()=>focusAnswer($('answer')));else if(document.activeElement===$('answer'))$('answer').blur()}
   $('category').textContent='CATEGORY '+(room.category+1);$('prompt').textContent=room.prompt;
@@ -79,7 +82,7 @@ async function poll(){
 async function enter(action){
  if(busy)return;busy=true;error('');$('create').disabled=$('join').disabled=$('quick').disabled=$('rated').disabled=true;void sound.init();
  const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
- try{show(await api(action,{name,code,visibility:$('visibility').value,capacity:Number(['quick','rated'].includes(action)?$('quick-size').value:$('capacity').value),buddy:$('buddy').value,...(action==='create'?{rules:{startHearts:Number($('start-hearts').value),maxHearts:Number($('max-hearts').value),heartPoints:Number($('heart-points').value),minFuse:Number($('min-fuse').value)*1000,maxFuse:Number($('max-fuse').value)*1000,passFloor:Number($('pass-floor').value)*1000}}:{})}));try{localStorage.setItem('ok:mp-name',name)}catch{}clearInterval(timer);timer=setInterval(poll,850)}
+ try{show(await api(action,{name,code,visibility:$('visibility').value,capacity:Number(['quick','rated'].includes(action)?$('quick-size').value:$('capacity').value),buddy:$('buddy').value,...(action==='create'?{rules:{startHearts:Number($('start-hearts').value),maxHearts:Number($('max-hearts').value),heartPoints:Number($('heart-points').value),minFuse:Number($('min-fuse').value)*1000,maxFuse:Number($('max-fuse').value)*1000,passFloor:Number($('pass-floor').value)*1000}}:{})}));try{localStorage.setItem('ok:mp-name',name);const settings=JSON.parse(localStorage.getItem('ok:settings')||'{}');settings.buddy=$('buddy').value;localStorage.setItem('ok:settings',JSON.stringify(settings))}catch{}clearInterval(timer);timer=setInterval(poll,500)}
  catch(e){error(e.message)}finally{busy=false;$('create').disabled=$('join').disabled=$('quick').disabled=$('rated').disabled=false;controls()}
 }
 $('create').onclick=()=>enter('create');$('join').onclick=()=>enter('join');$('quick').onclick=()=>enter('quick');$('rated').onclick=()=>enter('rated');
@@ -97,7 +100,7 @@ async function refreshRooms(){
  }catch(e){if(!room)$('public-rooms').textContent='Could not load public rooms.'}
 }
 $('refresh-rooms').onclick=refreshRooms;void refreshRooms();setInterval(refreshRooms,10000);
-$('leave').onclick=async()=>{if(!room||busy)return;busy=true;clearInterval(timer);try{await api('leave',{code:room.code});try{sessionStorage.removeItem('ok:party-room')}catch{}location.href='/party.html'}catch(e){busy=false;error(e.message);timer=setInterval(poll,850)}};
+$('leave').onclick=async()=>{if(!room||busy)return;busy=true;clearInterval(timer);try{await api('leave',{code:room.code});try{sessionStorage.removeItem('ok:party-room')}catch{}location.href='/party.html'}catch(e){busy=false;error(e.message);timer=setInterval(poll,500)}};
 
 async function command(action){if(busy||!room)return;busy=true;controls();try{show(await api(action,{code:room.code}));error('')}catch(e){error(e.message)}finally{busy=false;controls();void poll()}}
 $('start').onclick=()=>command('start');$('rematch').onclick=()=>command('rematch');
@@ -119,7 +122,7 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.hre
 (async()=>{
  const code=$('code').value;if(!code||busy||room)return;
  busy=true;
- try{const res=await fetch('/api/party/status?code='+encodeURIComponent(code),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(res.ok){show(await res.json());clearInterval(timer);timer=setInterval(poll,850)}}catch{}finally{busy=false;controls()}
+ try{const res=await fetch('/api/party/status?code='+encodeURIComponent(code),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(res.ok){show(await res.json());clearInterval(timer);timer=setInterval(poll,500)}}catch{}finally{busy=false;controls()}
 })();
 
 installViewport({onChange:m=>{if(m.keyboard&&document.activeElement===$('answer'))requestAnimationFrame(()=>{const input=$('answer');if(document.activeElement!==input)return;const r=input.getBoundingClientRect();if(r.bottom>m.top+m.height-8||r.top<m.top)input.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})})}});

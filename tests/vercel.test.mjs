@@ -285,3 +285,10 @@ test('daily historical puzzle is pinned; completion redirects stale starts to ra
   assert.ok(archiveRequests>=1);
  }finally{sqlite.close();t.mock.timers.reset();}
 });
+
+
+test('host can edit room rules before the match; guests and active rooms cannot',async()=>{
+ const {sqlite,db}=fixture(),{party}=await import('../src/party.mjs');let time=1000000000;const a={},b={};const puzzle={prompts:[{text:'Countries',answers:[]}]};
+ async function call(c,action,data){const url=new URL('https://example.vercel.app/api/party/'+action);const res=await party(new Request(url,{method:'POST',body:JSON.stringify(data)}),{DB:db},url,c.id,{puzzleFor:async()=>puzzle,limit:async()=>true,now:()=>time,fuse:()=>20000});const cookie=res.headers.get('Set-Cookie');if(cookie)c.id=cookie.match(/ok_player=([^;]+)/)[1];return {status:res.status,body:await res.json()}}
+ try{const r=await call(a,'create',{name:'A'}),code=r.body.code;assert.equal(r.body.capacity,6);await call(b,'join',{name:'B',code});assert.equal((await call(b,'settings',{code,capacity:4})).status,403);const updated=await call(a,'settings',{code,capacity:4,visibility:'public',rules:{startHearts:3}});assert.equal(updated.body.capacity,4);assert.equal(updated.body.visibility,'public');assert.equal(updated.body.rules.startHearts,3);assert.equal((await call(a,'settings',{code,capacity:1})).status,409);assert.equal((await call(a,'start',{code})).body.players[0].hearts,3);assert.equal((await call(a,'settings',{code,capacity:4})).status,403)}finally{sqlite.close()}
+});

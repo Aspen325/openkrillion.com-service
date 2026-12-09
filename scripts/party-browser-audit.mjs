@@ -20,15 +20,19 @@ async function client(name,viewport,isMobile=false){
 }
 async function phase(p,value){await p.waitForFunction(v=>document.body.dataset.partyPhase===v,value,{timeout:45000});}
 try{
+ const home=await browser.newPage({viewport:{width:820,height:1180},hasTouch:true});await home.goto(base+'/');assert.equal(await home.locator('.home-party').getAttribute('href'),'/party.html');await home.close();
  const a=await client('Audit Host',{width:1440,height:900}),b=await client('Audit Guest',{width:390,height:844},true);
  await a.locator('#visibility').selectOption('private');
  await a.locator('#capacity').selectOption('2');
  await a.locator('#custom-rules summary').click();
  for(const [id,value] of [['start-hearts','1'],['max-hearts','1'],['min-fuse','5'],['max-fuse','5'],['pass-floor','3']])await a.locator('#'+id).fill(value);
  await a.locator('#create').click();await phase(a,'lobby');
+ await a.locator('#party-ocean').waitFor({state:'visible'});await a.waitForFunction(()=>document.getElementById('party-ocean').width>50);assert.equal(await a.locator('#ring .party-seat').count(),2);assert.equal(await a.locator('#ring .party-seat.empty').count(),1);
+ await a.locator('#edit-rules').click();await a.locator('#edit-seats').fill('6');await a.locator('#save-rules').click();await a.waitForFunction(()=>document.querySelectorAll('#ring .party-seat').length===6);assert.equal(await a.locator('#ring .party-seat.empty').count(),5);await a.screenshot({path:out+'/desktop-lobby.png'});
+ await a.locator('#edit-rules').click();await a.locator('#edit-seats').fill('2');await a.locator('#save-rules').click();await a.waitForFunction(()=>document.querySelectorAll('#ring .party-seat').length===2);
  const code=await a.locator('#room-code').textContent();
  await b.locator('#code').fill(code);await b.locator('#join').click();await phase(b,'lobby');
- await a.waitForFunction(()=>!document.getElementById('start').disabled);
+ await a.waitForFunction(()=>!document.getElementById('start').disabled);assert.equal(await b.locator('#ring .party-seat.empty').count(),0);assert.equal(await b.locator('#ring .party-seat.local').count(),1);await b.screenshot({path:out+'/mobile-lobby.png'});
  assert.match(await b.locator('#room-rules').textContent(),/1 starting hearts/);
  await a.locator('#start').click();await Promise.all([phase(a,'playing'),phase(b,'playing')]);
  assert.equal(await a.locator('#answer').isEnabled(),true);
@@ -40,7 +44,7 @@ try{
  await Promise.all([phase(a,'finished'),phase(b,'finished')]);
  assert.equal(await a.locator('#winner').textContent(),'Audit Guest WINS!');
  assert.equal(await b.locator('#winner').textContent(),'Audit Guest WINS!');
- checks.push('private lobby, custom rules, turn ownership, hidden fuse, synchronized pop and winner, mobile width');
+ checks.push('private lobby, live room settings, visible empty seats, local diver anchoring, custom rules, turn ownership, hidden fuse, synchronized pop and winner, mobile width');
  await a.locator('#rematch').click();await Promise.all([phase(a,'playing'),phase(b,'playing')]);
  await b.reload();await b.waitForFunction(()=>!document.getElementById('room').hidden);assert.equal(await b.locator('#room-code').textContent(),code);
  checks.push('rematch');
