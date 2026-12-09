@@ -272,3 +272,6 @@ body.keyboard-open .guide-toggle{display:none}
 body[data-phase="intro"] #unlock-banner{pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}#unlock-banner.buddy-unlocked .hero-word{color:#ffe1a0;text-shadow:-3px 2px #a66e35,3px -2px #fff3b4,0 0 28px #ffd16688}.buddy-unlock-note{color:#ffd166;border:1px solid #aa8549;padding:9px;text-align:center;letter-spacing:.08em;background:#252a32;font-size:17px}
 
 body[data-phase='intro'] #unlock-banner,body[data-phase='intro'] #unlock-banner *{touch-action:none;user-select:none;-webkit-user-select:none}
+
+/* Only the heading receives input; put it above decorative mascot and intro layers. */
+body[data-phase="intro"] #hero{z-index:11;pointer-events:none}body[data-phase="intro"] #unlock-banner{position:relative;pointer-events:auto;touch-action:none}body[data-phase="intro"] #unlock-banner .hero-word{pointer-events:auto}body[data-phase="intro"] #unlock-banner:active .hero-word{filter:brightness(1.22)}

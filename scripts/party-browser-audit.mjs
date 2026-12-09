@@ -20,7 +20,7 @@ async function client(name,viewport,isMobile=false){
 }
 async function phase(p,value){await p.waitForFunction(v=>document.body.dataset.partyPhase===v,value,{timeout:45000});}
 try{
- const home=await browser.newPage({viewport:{width:820,height:1180},hasTouch:true,reducedMotion:'reduce'});home.on('pageerror',e=>errors.push(e.message));await home.goto(base+'/');assert.equal(await home.locator('.home-party').getAttribute('href'),'/party.html');assert.equal(await home.locator('#mode-daily').getAttribute('aria-pressed'),'true');await home.locator('#wardrobe-btn').click();assert.ok(await home.locator('#buddy-list button:disabled').count()>0);await home.locator('#wardrobe-dialog [data-close]').click();
+ const home=await browser.newPage({viewport:{width:820,height:1180},hasTouch:true,reducedMotion:'reduce'});home.on('pageerror',e=>errors.push(e.message));await home.route(/\/(?:app\.mjs|style\.css)$/,route=>route.abort());await home.goto(base+'/');assert.match(await home.locator('script[src*="/app.mjs"]').getAttribute('src'),/\?v=/);assert.match(await home.locator('link[href*="/style.css"]').getAttribute('href'),/\?v=/);assert.equal(await home.locator('.home-party').getAttribute('href'),'/party.html');assert.equal(await home.locator('#mode-daily').getAttribute('aria-pressed'),'true');await home.locator('#wardrobe-btn').click();assert.ok(await home.locator('#buddy-list button:disabled').count()>0);await home.locator('#wardrobe-dialog [data-close]').click();
  const banner=home.locator('#unlock-banner .hero-word');
  await banner.scrollIntoViewIfNeeded();
  const rect=await banner.boundingBox();assert.ok(rect);
@@ -32,6 +32,18 @@ try{
  const flag=await home.evaluate(()=>localStorage.getItem('ok:all-buddies'));
  if(flag!=='true')console.log('Banner gesture diagnostics:',JSON.stringify(await home.evaluate(()=>({events:window.auditTapEvents,count:document.getElementById('unlock-banner').dataset.secretTaps,phase:document.body.dataset.phase,hit:document.elementFromPoint(innerWidth/2,document.querySelector('.hero-word').getBoundingClientRect().top+20)?.outerHTML.slice(0,200)}))),errors);
  assert.equal(flag,'true');await home.locator('#buddy-unlock-note').waitFor({state:'visible'});assert.equal(await home.locator('#buddy-list button:disabled').count(),0);assert.equal(await home.locator('#buddy-list button').count(),6);await home.locator('#buddy-list [data-buddy=krill-gold]').click();assert.equal(await home.locator('#buddy-list [data-buddy=krill-gold]').getAttribute('aria-pressed'),'true');await home.reload();await home.locator('#wardrobe-btn').click();assert.equal(await home.locator('#buddy-list button:disabled').count(),0);assert.equal(await home.locator('#buddy-list [data-buddy=krill-gold]').getAttribute('aria-pressed'),'true');await home.locator('#wardrobe-dialog [data-close]').click();checks.push('20 tablet banner taps unlock all six buddies and persist selection');await home.locator('.home-party').click();await home.waitForURL('**/party.html');assert.equal(await home.locator('.party-mode-nav [aria-current=page]').textContent(),'PUFFER PARTY');await home.close();
+ // Test both mouse and real touch input at other viewport sizes.
+ for(const [label,size,touch] of [['desktop',{width:1440,height:900},false],['phone',{width:390,height:844},true],['tablet landscape',{width:1180,height:820},true]]){
+  const page=await browser.newPage({viewport:size,hasTouch:touch,isMobile:touch,reducedMotion:'reduce'});
+  page.on('pageerror',e=>errors.push(e.message));await page.goto(base+'/');
+  await page.waitForFunction(()=>document.getElementById('unlock-banner').dataset.secretTaps==='0');
+  const title=page.locator('#unlock-banner .hero-word');await title.waitFor({state:'visible'});
+  await page.waitForFunction(()=>{const el=document.querySelector('#unlock-banner .hero-word'),r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;return y>0&&y<innerHeight&&!!document.elementFromPoint(x,y)?.closest('#unlock-banner')});
+  const rect=await title.boundingBox(),x=Math.round(rect.x+rect.width/2),y=Math.round(rect.y+rect.height/2);
+  for(let i=0;i<20;i++){if(touch)await page.touchscreen.tap(x,y);else await page.mouse.click(x,y);}
+  await page.locator('#buddy-unlock-note').waitFor({state:'visible',timeout:5000});assert.equal(await page.locator('#buddy-list button:disabled').count(),0);await page.close();checks.push(label+' banner unlock');
+ }
+ checks.push('versioned homepage assets load without cached unversioned entrypoints');
  const a=await client('Audit Host',{width:1440,height:900}),b=await client('Audit Guest',{width:390,height:844},true);
  await a.locator('#visibility').selectOption('private');
  await a.locator('#capacity').selectOption('2');

@@ -198,11 +198,11 @@
       ]
     },
     {
-      "source": "/:file(app\\.mjs|ocean\\.mjs|presentation\\.mjs|rules\\.mjs|seascape\\.mjs|sound\\.mjs|style\\.css)",
+      "source": "/:file(app\\.mjs|ocean\\.mjs|presentation\\.mjs|rules\\.mjs|seascape\\.mjs|sound\\.mjs|style\\.css|buddy-unlock\\.mjs|viewport\\.mjs|dive-selection\\.mjs|party-client\\.mjs|party-ocean\\.mjs|party\\.css|multiplayer\\.mjs|multiplayer\\.css)",
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=300"
+          "value": "public, max-age=0, must-revalidate"
         },
         {
           "key": "X-Content-Type-Options",

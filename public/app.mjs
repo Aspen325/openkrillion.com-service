@@ -3,7 +3,7 @@ import { Ocean } from './ocean.mjs';
 import { installViewport, focusAnswer } from './viewport.mjs';
 import { diveStartRequest, preferredEdition, defaultDailySelection } from './dive-selection.mjs';
 import { Sound } from './sound.mjs';
-import {allBuddiesUnlocked,bindBuddyUnlock} from './buddy-unlock.mjs';
+import {allBuddiesUnlocked,bindBuddyUnlock} from './buddy-unlock.mjs?v=buddy-fix-2';
 import { DROP_MS,chipMotion, easeInOut, easeOut, iconFor, tierImage, diveChart, distributionChart } from './presentation.mjs';
 
 const $=id=>document.getElementById(id);

@@ -2,7 +2,7 @@ import {TIERS} from './rules.mjs';
 import {Sound} from './sound.mjs';
 import {installViewport,focusAnswer} from './viewport.mjs';
 import {installPartyOcean} from './party-ocean.mjs';
-import {bindBuddyUnlock} from './buddy-unlock.mjs';
+import {bindBuddyUnlock} from './buddy-unlock.mjs?v=buddy-fix-2';
 const $=id=>document.getElementById(id),sound=new Sound();
 const buddies=new Set(['krill','krill-gold','schooler','rare','deepcut','evil']);
 const buddySrc=p=>'/assets/'+(buddies.has(p.buddy)?p.buddy:'krill')+'.svg';
