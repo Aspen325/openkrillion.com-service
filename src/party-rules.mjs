@@ -36,7 +36,7 @@ export function pass(s,match,now){
 }
 export function partyView(s,player,now,version){
  const seat=s.players.findIndex(p=>p.id===player);
- return {code:s.code,version,phase:s.phase,host:s.host===player,seat,turn:s.turn,turnId:s.turnId,category:s.category,prompt:s.phase==='lobby'?null:s.puzzle.prompts[s.order[s.category%s.order.length]].text,
+ return {code:s.code,version,phase:s.phase,visibility:s.visibility||'private',quick:!!s.quick,capacity:s.capacity||10,host:s.host===player,seat,turn:s.turn,turnId:s.turnId,category:s.category,prompt:s.phase==='lobby'?null:s.puzzle.prompts[s.order[s.category%s.order.length]].text,
   players:s.players.map((p,i)=>({seat:i,name:p.name,me:i===seat,host:p.id===s.host,hearts:p.hearts,meter:p.meter,total:p.total})),
   used:s.used,last:s.last,serverNow:now,heartsTarget:HEART_POINTS,maxHearts:MAX_HEARTS,
   // The fuse length and absolute deadline stay server-only. This coarse visual age

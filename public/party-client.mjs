@@ -6,7 +6,7 @@ try{$('name').value=localStorage.getItem('ok:mp-name')||'';sound.mute(!!JSON.par
 $('code').value=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,8);
 const error=message=>$('error').textContent=message||'';
 async function api(action,data){
- const res=await fetch('/api/party/'+action+(data===undefined?'?code='+encodeURIComponent(room.code):''),{cache:'no-store',signal:AbortSignal.timeout(15000),...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
+ const res=await fetch('/api/party/'+action+(data===undefined&&action!=='rooms'?'?code='+encodeURIComponent(room.code):''),{cache:'no-store',signal:AbortSignal.timeout(15000),...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
  const body=await res.json();if(!res.ok){const e=new Error(body.error||'Connection lost.');e.status=res.status;throw e}return body;
 }
 const ownTurn=()=>room?.phase==='playing'&&room.turn===room.seat;
@@ -33,7 +33,7 @@ function show(next){
  const prior=room,changed=next.version!==lastVersion;room=next;lastVersion=next.version;
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
  $('lobby').hidden=room.phase!=='lobby';$('match').hidden=room.phase==='lobby';
- $('start').hidden=!room.host;$('lobby-members').replaceChildren(...room.players.map(p=>{const el=document.createElement('span');el.textContent=p.name+(p.host?' · host':'')+(p.me?' (you)':'');return el}));
+ $('start').hidden=!room.host||room.quick;$('lobby-note').textContent=room.quick?'Quick Play · '+room.players.length+' / '+room.capacity+' divers · starts automatically when full.':(room.visibility==='public'?'Public room · ':'Private room · ')+'Host can start with two or more players ('+room.players.length+'/'+room.capacity+').';$('lobby-members').replaceChildren(...room.players.map(p=>{const el=document.createElement('span');el.textContent=p.name+(p.host?' · host':'')+(p.me?' (you)':'');return el}));
  if(room.phase!=='lobby'){
   const key=room.code+':'+room.turnId;if(key!==turnKey){turnKey=key;confirmation=null;$('answer').value='';$('submit').textContent='PASS →';$('note').textContent='';if(ownTurn()&&matchMedia('(pointer:fine)').matches)requestAnimationFrame(()=>$('answer').focus({preventScroll:true}))}
   $('category').textContent='CATEGORY '+(room.category+1);$('prompt').textContent=room.prompt;
@@ -54,12 +54,27 @@ async function poll(){
  try{show(await api('status'));error('')}catch(e){error(e.message);if(e.status===404||e.status===403)clearInterval(timer)}finally{polling=false}
 }
 async function enter(action){
- if(busy)return;busy=true;error('');$('create').disabled=$('join').disabled=true;void sound.init();
+ if(busy)return;busy=true;error('');$('create').disabled=$('join').disabled=$('quick').disabled=true;void sound.init();
  const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
- try{show(await api(action,{name,code}));try{localStorage.setItem('ok:mp-name',name)}catch{}clearInterval(timer);timer=setInterval(poll,850)}
- catch(e){error(e.message)}finally{busy=false;$('create').disabled=$('join').disabled=false;controls()}
+ try{show(await api(action,{name,code,visibility:$('visibility').value,capacity:Number(action==='quick'?$('quick-size').value:$('capacity').value)}));try{localStorage.setItem('ok:mp-name',name)}catch{}clearInterval(timer);timer=setInterval(poll,850)}
+ catch(e){error(e.message)}finally{busy=false;$('create').disabled=$('join').disabled=$('quick').disabled=false;controls()}
 }
-$('create').onclick=()=>enter('create');$('join').onclick=()=>enter('join');
+$('create').onclick=()=>enter('create');$('join').onclick=()=>enter('join');$('quick').onclick=()=>enter('quick');
+async function refreshRooms(){
+ if(room||busy)return;
+ try{const {rooms}=await api('rooms');if(room)return;
+  const box=$('public-rooms');box.replaceChildren();
+  if(!rooms.length){box.textContent='No open rooms. Host one or try Quick Play.';return}
+  for(const r of rooms){
+   const row=document.createElement('div'),label=document.createElement('span'),join=document.createElement('button');
+   row.className='party-public-row';label.textContent=r.host+' · '+r.count+'/'+r.capacity+(r.quick?' · Quick Play':'');
+   join.textContent='JOIN';join.onclick=()=>{$('code').value=r.code;void enter('join')};row.append(label,join);box.append(row);
+  }
+ }catch(e){if(!room)$('public-rooms').textContent='Could not load public rooms.'}
+}
+$('refresh-rooms').onclick=refreshRooms;void refreshRooms();setInterval(refreshRooms,10000);
+$('leave').onclick=async()=>{if(!room||busy)return;busy=true;clearInterval(timer);try{await api('leave',{code:room.code});location.href='/party.html'}catch(e){busy=false;error(e.message);timer=setInterval(poll,850)}};
+
 async function command(action){if(busy||!room)return;busy=true;controls();try{show(await api(action,{code:room.code}));error('')}catch(e){error(e.message)}finally{busy=false;controls();void poll()}}
 $('start').onclick=()=>command('start');$('rematch').onclick=()=>command('rematch');
 $('answer-form').onsubmit=async e=>{

@@ -149,6 +149,18 @@
     {
       "source": "/party",
       "destination": "/party.html"
+    },
+    {
+      "source": "/api/party/rooms",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Frooms"
+    },
+    {
+      "source": "/api/party/quick",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fquick"
+    },
+    {
+      "source": "/api/party/leave",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fleave"
     }
   ],
   "headers": [

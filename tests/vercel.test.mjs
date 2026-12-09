@@ -177,3 +177,31 @@ test('Puffer Party rooms keep fuse private, enforce turn ownership and duplicate
   time+=2400;room=(await call(guest,'status')).body;assert.equal(room.phase,'playing');assert.equal(room.category,1);assert.equal(room.used.length,0);
  }finally{sqlite.close()}
 });
+
+
+test('Puffer public directory excludes private rooms; quick play fills and starts a shared table',async()=>{
+ const {sqlite,db}=fixture(),{party}=await import('../src/party.mjs');
+ const host={},guest={},privateHost={},other={};let time=1000000000;
+ const puzzle={prompts:[{text:'Countries',answers:[{answer:'China',tier:'schooler'}]}]};
+ async function call(c,action,data){
+  const url=new URL('https://example.vercel.app/api/party/'+action+(data===undefined&&c.code?'?code='+c.code:''));
+  const req=new Request(url,data===undefined?{}:{method:'POST',body:JSON.stringify(data),headers:{Origin:url.origin}});
+  const res=await party(req,{DB:db},url,c.id,{puzzleFor:async()=>puzzle,limit:async()=>true,now:()=>time,fuse:()=>20000});
+  const cookie=res.headers.get('Set-Cookie');if(cookie)c.id=cookie.match(/ok_player=([^;]+)/)[1];
+  const body=await res.json();if(body.code)c.code=body.code;return {status:res.status,body};
+ }
+ try{
+  const priv=await call(privateHost,'create',{name:'Private'});
+  const pub=await call(other,'create',{name:'Public',visibility:'public',capacity:4});
+  const listed=await call({},'rooms');assert.deepEqual(listed.body.rooms.map(r=>r.code),[pub.body.code]);
+  assert.notEqual(priv.body.code,pub.body.code);
+  const first=await call(host,'quick',{name:'First',capacity:2});
+  assert.equal(first.body.phase,'lobby');assert.equal(first.body.quick,true);
+  const second=await call(guest,'quick',{name:'Second',capacity:2});
+  assert.equal(second.body.code,first.body.code);assert.equal(second.body.phase,'playing');assert.equal(second.body.players.length,2);
+  assert.equal((await call(host,'status')).body.phase,'playing');
+  assert.ok(!(await call({},'rooms')).body.rooms.some(r=>r.code===first.body.code));
+  assert.equal((await call(other,'leave',{code:pub.body.code})).body.left,true);
+  assert.deepEqual((await call({},'rooms')).body.rooms,[]);
+ }finally{sqlite.close()}
+});
