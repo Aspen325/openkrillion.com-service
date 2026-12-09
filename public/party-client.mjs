@@ -31,7 +31,7 @@ function drawRing(){
  $('fish').style.left=(50+18*Math.cos(a))+'%';$('fish').style.top=(50+17*Math.sin(a))+'%';
 }
 function show(next){
- if(room&&room.code===next.code&&next.version<lastVersion)return;
+ if(room&&room.code===next.code&&(next.version<lastVersion||next.version===lastVersion&&next.serverNow<room.serverNow))return;
  const prior=room,changed=next.version!==lastVersion;room=next;lastVersion=next.version;
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
  document.body.dataset.partyPhase=room.phase;$('lobby').hidden=room.phase!=='lobby';$('match').hidden=room.phase==='lobby';
@@ -54,6 +54,7 @@ function show(next){
  }
  controls();
  if(!prior||prior.code!==room.code){const u=new URL(location.href);u.searchParams.set('room',room.code);history.replaceState(null,'',u)}
+ try{sessionStorage.setItem('ok:party-room',room.code)}catch{}
 }
 async function poll(){
  if(!room||polling||busy)return;polling=true;
@@ -80,7 +81,7 @@ async function refreshRooms(){
  }catch(e){if(!room)$('public-rooms').textContent='Could not load public rooms.'}
 }
 $('refresh-rooms').onclick=refreshRooms;void refreshRooms();setInterval(refreshRooms,10000);
-$('leave').onclick=async()=>{if(!room||busy)return;busy=true;clearInterval(timer);try{await api('leave',{code:room.code});location.href='/party.html'}catch(e){busy=false;error(e.message);timer=setInterval(poll,850)}};
+$('leave').onclick=async()=>{if(!room||busy)return;busy=true;clearInterval(timer);try{await api('leave',{code:room.code});try{sessionStorage.removeItem('ok:party-room')}catch{}location.href='/party.html'}catch(e){busy=false;error(e.message);timer=setInterval(poll,850)}};
 
 async function command(action){if(busy||!room)return;busy=true;controls();try{show(await api(action,{code:room.code}));error('')}catch(e){error(e.message)}finally{busy=false;controls();void poll()}}
 $('start').onclick=()=>command('start');$('rematch').onclick=()=>command('rematch');
@@ -97,3 +98,10 @@ $('answer-form').onsubmit=async e=>{
 };
 $('answer').oninput=()=>{if($('answer').value!==confirmation){confirmation=null;$('submit').textContent='PASS →';$('note').textContent=''}controls()};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('copy').textContent='COPIED'}catch{error('Share room code '+room.code)}};
+
+// A reload with the same browser identity reconnects rather than creating a new seat.
+(async()=>{
+ const code=$('code').value;if(!code||busy||room)return;
+ busy=true;
+ try{const res=await fetch('/api/party/status?code='+encodeURIComponent(code),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(res.ok){show(await res.json());clearInterval(timer);timer=setInterval(poll,850)}}catch{}finally{busy=false;controls()}
+})();

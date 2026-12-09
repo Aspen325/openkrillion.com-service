@@ -7,3 +7,5 @@ Cloudflare: apply migrations 0005 and 0006 before deployment. Vercel: schema v6 
 Hosted games now accept configurable lives, heart cap, extra-heart threshold, and fuse settings. Default heart threshold is 600 and cap is five (provisional, community-documented). Hosted rooms support up to 16 players. A fresh historical deck is selected when the current deck is exhausted; if unavailable, the existing deck is reused. Rated games retain standardized defaults. Rating settlement is atomic with the final game-state transition.
 
 Browser acceptance: on an isolated local or preview database, install Playwright Chromium and run `npm run test:party-browser -- http://localhost:3051`. This exercises a private game, custom rules, synchronized elimination, rematch, mobile layout, and Quick Play using independent browser contexts. Avoid a public queue with real players while running the audit.
+
+Vercel builds are gated by `npm test`, the asset build, and `npm run check`. Refreshing an existing room URL reconnects the same browser identity automatically; invitation recipients still join manually. Browser acceptance remains a separate isolated-database check.
