@@ -1,4 +1,5 @@
 import {answerKeys,TIERS} from '../public/rules.mjs';
+import {ratingResults} from './party-rating.mjs';
 export const MIN_FUSE=10000,MAX_FUSE=30000,PASS_FLOOR=8000,POP_MS=2400,HEART_POINTS=200,MAX_HEARTS=3,START_HEARTS=2;
 export const randomFuse=()=>MIN_FUSE+crypto.getRandomValues(new Uint32Array(1))[0]%(MAX_FUSE-MIN_FUSE+1);
 export function nextAlive(s,from){
@@ -6,13 +7,13 @@ export function nextAlive(s,from){
  return -1;
 }
 export function startMatch(s,now,fuse=randomFuse){
- s.phase='playing';s.category=0;s.turn=0;s.turnId=(s.turnId||0)+1;s.used=[];s.last=null;s.deadline=now+fuse();s.fuseStarted=now;
+ s.phase='playing';s.matchId=crypto.randomUUID();s.eliminated=[];s.category=0;s.turn=0;s.turnId=(s.turnId||0)+1;s.used=[];s.last=null;s.deadline=now+fuse();s.fuseStarted=now;
  for(const p of s.players){p.hearts=START_HEARTS;p.meter=0;p.total=0}
  return s;
 }
 export function advance(s,now,fuse=randomFuse){
  if(s.phase==='playing'&&now>=s.deadline){
-  const victim=s.players[s.turn];victim.hearts=Math.max(0,victim.hearts-1);
+  const victim=s.players[s.turn];victim.hearts=Math.max(0,victim.hearts-1);if(victim.hearts===0)(s.eliminated||=[]).push(s.turn);
   s.last={type:'pop',seat:s.turn,name:victim.name};s.turnId++;
   if(s.players.filter(p=>p.hearts>0).length<=1){s.phase='finished';s.deadline=null;return true}
   s.phase='pop';s.deadline=now+POP_MS;return true;
@@ -36,8 +37,9 @@ export function pass(s,match,now){
 }
 export function partyView(s,player,now,version){
  const seat=s.players.findIndex(p=>p.id===player);
- return {code:s.code,version,phase:s.phase,visibility:s.visibility||'private',quick:!!s.quick,capacity:s.capacity||10,host:s.host===player,seat,turn:s.turn,turnId:s.turnId,category:s.category,prompt:s.phase==='lobby'?null:s.puzzle.prompts[s.order[s.category%s.order.length]].text,
-  players:s.players.map((p,i)=>({seat:i,name:p.name,me:i===seat,host:p.id===s.host,hearts:p.hearts,meter:p.meter,total:p.total})),
+ return {code:s.code,version,phase:s.phase,visibility:s.visibility||'private',quick:!!s.quick,rated:!!s.rated,capacity:s.capacity||10,host:s.host===player,seat,turn:s.turn,turnId:s.turnId,category:s.category,prompt:s.phase==='lobby'?null:s.puzzle.prompts[s.order[s.category%s.order.length]].text,
+  players:s.players.map((p,i)=>({seat:i,name:p.name,me:i===seat,host:p.id===s.host,hearts:p.hearts,meter:p.meter,total:p.total,...(s.rated?{rating:p.rating}: {})})),
+  ratingResults:s.rated&&s.phase==='finished'?ratingResults(s).map(r=>({seat:s.players.findIndex(p=>p.id===r.player),placement:r.placement,delta:r.delta})):null,
   used:s.used,last:s.last,serverNow:now,heartsTarget:HEART_POINTS,maxHearts:MAX_HEARTS,
   // The fuse length and absolute deadline stay server-only. This coarse visual age
   // is independent of the random duration, so it cannot reveal when the pop occurs.

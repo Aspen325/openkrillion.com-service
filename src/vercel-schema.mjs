@@ -22,5 +22,9 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS party_rooms (code TEXT PRIMARY KEY, version INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL, expires_at INTEGER NOT NULL)",
   "CREATE INDEX IF NOT EXISTS party_room_expiry ON party_rooms(expires_at)",
   "CREATE TABLE IF NOT EXISTS ok_schema_v5 (version INTEGER PRIMARY KEY CHECK(version=5))",
-  "INSERT OR IGNORE INTO ok_schema_v5(version) VALUES(5)"
+  "INSERT OR IGNORE INTO ok_schema_v5(version) VALUES(5)",
+  "CREATE TABLE IF NOT EXISTS party_rating_results (match_id TEXT NOT NULL, player TEXT NOT NULL, delta INTEGER NOT NULL, placement INTEGER NOT NULL, played_at INTEGER NOT NULL, PRIMARY KEY(match_id,player))",
+  "CREATE INDEX IF NOT EXISTS party_rating_player ON party_rating_results(player,played_at)",
+  "CREATE TABLE IF NOT EXISTS ok_schema_v6 (version INTEGER PRIMARY KEY CHECK(version=6))",
+  "INSERT OR IGNORE INTO ok_schema_v6(version) VALUES(6)"
 ];

@@ -161,6 +161,14 @@
     {
       "source": "/api/party/leave",
       "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Fleave"
+    },
+    {
+      "source": "/api/party/rated",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Frated"
+    },
+    {
+      "source": "/api/party/rating",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fparty%2Frating"
     }
   ],
   "headers": [

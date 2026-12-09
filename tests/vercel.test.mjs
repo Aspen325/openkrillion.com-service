@@ -205,3 +205,32 @@ test('Puffer public directory excludes private rooms; quick play fills and start
   assert.deepEqual((await call({},'rooms')).body.rooms,[]);
  }finally{sqlite.close()}
 });
+
+
+test('rated room matchmaking and rating ledger settle exactly once',async()=>{
+ const {sqlite,db}=fixture(),{party}=await import('../src/party.mjs');
+ const a={},b={},outsider={};let time=1000000000;
+ const puzzle={prompts:[{text:'Countries',answers:[{answer:'China',tier:'schooler'}]}]};
+ async function call(c,action,data){
+  const url=new URL('https://example.vercel.app/api/party/'+action+(data===undefined&&c.code?'?code='+c.code:''));
+  const req=new Request(url,data===undefined?{}:{method:'POST',body:JSON.stringify(data),headers:{Origin:url.origin}});
+  const res=await party(req,{DB:db},url,c.id,{puzzleFor:async()=>puzzle,limit:async()=>true,now:()=>time,fuse:()=>10000});
+  const cookie=res.headers.get('Set-Cookie');if(cookie)c.id=cookie.match(/ok_player=([^;]+)/)[1];
+  const body=await res.json();if(body.code)c.code=body.code;return {status:res.status,body};
+ }
+ try{
+  const first=await call(a,'rated',{name:'A',capacity:2});assert.equal(first.body.rated,true);
+  assert.equal((await call(outsider,'join',{name:'Outsider',code:a.code})).status,403);
+  assert.deepEqual((await call({},'rooms')).body.rooms,[]);
+  const second=await call(b,'rated',{name:'B',capacity:2});assert.equal(second.body.code,a.code);assert.equal(second.body.phase,'playing');
+  assert.equal((await call(a,'rated',{name:'A',capacity:3})).body.code,a.code);
+  time+=10000;assert.equal((await call(a,'status')).body.phase,'pop');
+  time+=2400;let current=(await call(b,'status')).body;assert.equal(current.turn,1);
+  current=(await call(b,'answer',{code:b.code,turnId:current.turnId,answer:'China'})).body.state;assert.equal(current.turn,0);
+  time+=10000;assert.equal((await call(b,'status')).body.phase,'finished');
+  await call(a,'status');await call(b,'status');
+  assert.deepEqual((await call(a,'rating')).body,{rating:984,games:1,wins:0});
+  assert.deepEqual((await call(b,'rating')).body,{rating:1016,games:1,wins:1});
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM party_rating_results').get().n,2);
+ }finally{sqlite.close()}
+});
