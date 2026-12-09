@@ -1,13 +1,16 @@
 import {resolveAnswer} from './archive.mjs';
-import {ratingFor,ratingBand,settleRatings} from './party-rating.mjs';
-import {advance,alreadyUsed,pass,partyView,startMatch,START_HEARTS} from './party-rules.mjs';
-const TTL=2*60*60*1000,MAX_PLAYERS=10,LOBBY_LEASE=90000,HEARTBEAT=15000,alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+import {ratingFor,ratingBand,ratingResults,settleRatings} from './party-rating.mjs';
+import {advance,alreadyUsed,pass,partyView,startMatch,START_HEARTS,currentRound,needsEdition} from './party-rules.mjs';
+import {roomRules,DEFAULT_RULES} from './party-config.mjs';
+const TTL=2*60*60*1000,MAX_PLAYERS=16,LOBBY_LEASE=90000,HEARTBEAT=15000,alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const makeCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),n=>alphabet[n&31]).join('');
 const json=(body,status=200,headers={})=>Response.json(body,{status,headers:{'Cache-Control':'no-store',...headers}});
 const fail=(error,status=400)=>json({error},status);
 const cookie=(id,url)=>({'Set-Cookie':'ok_player='+id+'; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000'+(url.protocol==='https:'?'; Secure':'')});
 const cleanName=value=>typeof value==='string'?value.trim().replace(/\s+/g,' ').slice(0,24):'';
-const member=(id,name,now)=>({id,name,hearts:START_HEARTS,meter:0,total:0,seen:now});
+const buddies=new Set(['krill','krill-gold','schooler','rare','deepcut','evil']);
+const cleanBuddy=b=>buddies.has(b)?b:'krill';
+const member=(id,name,now,buddy='krill')=>({id,name,buddy:cleanBuddy(buddy),hearts:START_HEARTS,meter:0,total:0,seen:now});
 const sizes=new Set([2,3,6,10]);
 const capacity=s=>s.capacity||MAX_PLAYERS;
 const active=(p,time)=>p.seen==null||p.seen>time-LOBBY_LEASE;
@@ -26,6 +29,10 @@ function shuffle(n){const a=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i-
 const get=(db,code)=>db.prepare('SELECT version,state,expires_at FROM party_rooms WHERE code=?').bind(code).first();
 const ratedConflict="EXISTS(SELECT 1 FROM party_rooms r JOIN json_each(r.state,'$.players') p WHERE r.code<>? AND r.expires_at>? AND json_extract(r.state,'$.rated')=1 AND json_extract(r.state,'$.phase') IN ('lobby','playing','pop') AND json_extract(p.value,'$.id')=? AND (json_extract(r.state,'$.phase')<>'lobby' OR CAST(json_extract(p.value,'$.seen') AS INTEGER)>?))";
 async function save(db,code,version,s,guard=null){
+ if(s.rated&&s.phase==='finished'){
+  const updates=[db.prepare('UPDATE party_rooms SET state=?,version=version+1 WHERE code=? AND version=?').bind(JSON.stringify(s),code,version),...ratingResults(s).map(r=>db.prepare("INSERT OR IGNORE INTO party_rating_results(match_id,player,delta,placement,played_at) SELECT ?,?,?,?,? FROM party_rooms WHERE code=? AND json_extract(state,'$.matchId')=? AND json_extract(state,'$.phase')='finished'").bind(s.matchId,r.player,r.delta,r.placement,Date.now(),code,s.matchId))];
+  const [result]=await db.batch(updates);return !!result.meta.changes;
+ }
  const result=guard?await db.prepare('UPDATE party_rooms SET state=?,version=version+1 WHERE code=? AND version=? AND NOT '+ratedConflict).bind(JSON.stringify(s),code,version,code,guard.time,guard.id,guard.time-LOBBY_LEASE).run():await db.prepare('UPDATE party_rooms SET state=?,version=version+1 WHERE code=? AND version=?').bind(JSON.stringify(s),code,version).run();
  return !!result.meta.changes;
 }
@@ -52,6 +59,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
   if(!name)return fail('Enter a display name.');
   const rated=action==='rated',quick=action==='quick'||rated,publicRoom=!rated&&(quick||data.visibility==='public');
   const stats=rated?await ratingFor(db,id):null,band=rated?ratingBand(stats.rating):null;
+  const rules=quick?DEFAULT_RULES:roomRules(data.rules);
   const cap=Number(data.capacity??(quick?2:10));
   if(quick?!sizes.has(cap):!Number.isInteger(cap)||cap<2||cap>MAX_PLAYERS)return fail('Invalid room size.');
   let puzzle;
@@ -67,7 +75,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
      const s=row.s;prune(s,time,id);
      const existing=s.players.find(p=>p.id===id);
      if(!s.players.length||!existing&&s.players.length>=cap)continue;
-     if(existing){existing.seen=time;}else s.players.push({...member(id,name,time),...(rated?{rating:stats.rating}:{})});
+     if(existing){existing.seen=time;}else s.players.push({...member(id,name,time,data.buddy),...(rated?{rating:stats.rating}:{})});
      if(s.players.length===cap)startMatch(s,time,fuse);
      if(await save(db,s.code,row.version,s,rated?{time,id}:null))return json(partyView(s,id,time,row.version+1),200,cookie(id,url));
     }
@@ -75,7 +83,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
    // Fetch only when a room actually needs a puzzle.
    puzzle ||= await puzzleFor(env);
    if(!puzzle?.prompts?.length)return fail('Question bank unavailable.',503);
-   const created=now(),code=makeCode(),s={code,host:id,players:[{...member(id,name,created),...(rated?{rating:stats.rating}:{})}],puzzle,order:shuffle(puzzle.prompts.length),phase:'lobby',category:0,turn:0,turnId:0,deadline:null,used:[],last:null,visibility:rated?'rated':publicRoom?'public':'private',quick,rated,band,capacity:cap};
+   const created=now(),code=makeCode(),s={code,host:id,players:[{...member(id,name,created,data.buddy),...(rated?{rating:stats.rating}:{})}],puzzle,order:shuffle(puzzle.prompts.length),phase:'lobby',category:0,turn:0,turnId:0,deadline:null,used:[],last:null,visibility:rated?'rated':publicRoom?'public':'private',quick,rated,band,capacity:cap,rules};
    // Conditional insert serializes empty-queue creation for each table size.
    const queueInsert="INSERT OR IGNORE INTO party_rooms(code,state,expires_at) SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM party_rooms r WHERE r.expires_at>? AND json_extract(r.state,'$.phase')='lobby' AND json_extract(r.state,'$.quick')=1 AND json_extract(r.state,'$.capacity')=? AND json_extract(r.state,'$.visibility')=? AND (json_extract(r.state,'$.visibility')<>'rated' OR json_extract(r.state,'$.band')=?) AND EXISTS(SELECT 1 FROM json_each(r.state,'$.players') p WHERE CAST(json_extract(p.value,'$.seen') AS INTEGER)>?))";
    const args=[code,JSON.stringify(s),created+TTL,created,cap,s.visibility,band??0,created-LOBBY_LEASE];
@@ -105,7 +113,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
    if(s.rated)return fail('Rated rooms are only available through matchmaking.',403);
    if(!name)return fail('Enter a display name.');
    if(s.phase!=='lobby'||s.players.length>=capacity(s))return fail('Room is full or already playing.',409);
-   s.players.push(member(id,name,time));if(s.quick&&s.players.length===capacity(s))startMatch(s,time,fuse);if(!await save(db,code,row.version,s))continue;
+   s.players.push(member(id,name,time,data.buddy));if(s.quick&&s.players.length===capacity(s))startMatch(s,time,fuse);if(!await save(db,code,row.version,s))continue;
    return json(partyView(s,id,now(),row.version+1),200,cookie(id,url));
   }
   if(action==='leave'){
@@ -119,6 +127,13 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
    // Leaving an active game does not pause it or affect other players.
    return json({left:true});
   }
+  // Rotate to a new archived edition before the next fuse begins.
+  if(s.phase==='pop'&&now()>=s.deadline&&needsEdition(s)){
+   try{
+    const next=await puzzleFor(env,s.editionsSeen||[]);
+    if(next?.prompts?.length){s.puzzle=next;s.order=shuffle(next.prompts.length);s.editionStart=s.category+1;if(next.originalDate)s.editionsSeen=[...new Set([...(s.editionsSeen||[]),next.originalDate])]}
+   }catch{/* Keep the current deck on upstream failure. */}
+  }
   if(advance(s,now(),fuse)){if(!await save(db,code,row.version,s))continue;continue}
   if(s.rated&&s.phase==='finished')await settleRatings(db,s,now());
   const view=()=>partyView(s,id,now(),row.version);
@@ -129,7 +144,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
    if(action==='start'&&s.quick&&s.players.length<capacity(s))return fail('Waiting for the selected table to fill.',409);
    if(s.players.length<2)return fail('At least two players are needed.',409);
    if(action==='start'&&s.phase!=='lobby'||action==='rematch'&&s.phase!=='finished')return fail('The match is not ready.',409);
-   if(action==='rematch'){const puzzle=await puzzleFor(env);s.puzzle=puzzle;s.order=shuffle(puzzle.prompts.length)}
+   if(action==='rematch'){const puzzle=await puzzleFor(env,s.editionsSeen||[]);s.puzzle=puzzle;s.order=shuffle(puzzle.prompts.length)}
    startMatch(s,now(),fuse);
    if(!await save(db,code,row.version,s))continue;
    return json(partyView(s,id,now(),row.version+1));
@@ -139,7 +154,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
   const raw=typeof data.answer==='string'?data.answer.trim().slice(0,256):'';
   if(!raw)return fail('Enter an answer.');
   // Resolve outside the atomic compare-and-swap, then reread on a race.
-  if(!matched||matched.turnId!==s.turnId)matched={turnId:s.turnId,value:await resolveAnswer(db,s.puzzle,s.order[s.category%s.order.length],raw)};
+  if(!matched||matched.turnId!==s.turnId)matched={turnId:s.turnId,value:await resolveAnswer(db,s.puzzle,currentRound(s),raw)};
   const match=matched.value;
   if(now()>=s.deadline)continue;
   if(!match)return json({rejected:true,message:'No echo. Try another answer.'});

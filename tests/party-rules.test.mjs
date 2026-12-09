@@ -16,3 +16,12 @@ test('rarity points grant an extra heart without exposing fuse, IDs or answer ba
  const s=startMatch(newGame(),0,()=>30000);s.players[0].meter=HEART_POINTS-100;pass(s,{answer:'DRC',tier:'krillion'},1000);assert.equal(s.players[0].hearts,3);assert.equal(s.players[0].meter,0);
  const view=partyView(s,'secret-a',2000,1);assert.equal(view.seat,0);assert.ok(!('deadline' in view));assert.ok(!('puzzle' in view));assert.ok(!JSON.stringify(view).includes('secret-'));
 });
+
+
+test('custom rules control life count, extra hearts and pass floor',()=>{
+ const s=newGame();s.rules={startHearts:1,maxHearts:4,heartPoints:100,minFuse:5000,maxFuse:9000,passFloor:3000};
+ startMatch(s,0,r=>{assert.equal(r.maxFuse,9000);return 5000});
+ assert.equal(s.players[0].hearts,1);pass(s,{answer:'A',tier:'krillion'},4000);
+ assert.equal(s.players[0].hearts,2);assert.equal(s.deadline,7000);
+ assert.equal(partyView(s,'secret-a',4500,1).heartsTarget,100);
+});

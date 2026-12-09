@@ -91,8 +91,12 @@ async function api(request, env, url) {
     const p=await historicalPuzzle(edition);
     return json({...promptDTO(p),answerCounts:p.prompts.map(x=>x.answerCount)});
   }
-  if (path.startsWith('/api/party/')) return party(request,env,url,player,{limit,puzzleFor:async e=>{
-    if(e.HISTORICAL_ARCHIVE==='true')return historicalPuzzle(chooseEdition('random'));
+  if (path.startsWith('/api/party/')) return party(request,env,url,player,{limit,puzzleFor:async (e,excluded=[])=>{
+    if(e.HISTORICAL_ARCHIVE==='true'){
+      const available=catalog().filter(x=>!excluded.includes(x.date));
+      const selected=available.length?available[crypto.getRandomValues(new Uint32Array(1))[0]%available.length].date:chooseEdition('random');
+      return historicalPuzzle(selected);
+    }
     return puzzleFor(e,date);
   }});
   if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:async(e,edition)=>{
