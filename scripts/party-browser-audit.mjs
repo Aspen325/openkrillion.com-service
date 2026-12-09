@@ -26,11 +26,11 @@ try{
  const rect=await banner.boundingBox();assert.ok(rect);
  const point={x:Math.round(rect.x+rect.width/2),y:Math.round(rect.y+rect.height/2)};
  await home.evaluate(()=>{window.auditTapEvents=[];const b=document.getElementById('unlock-banner');for(const type of ['pointerdown','pointerup','pointercancel','click'])b.addEventListener(type,e=>window.auditTapEvents.push([type,e.detail,e.pointerType,e.isPrimary,e.button]));});
- for(let i=0;i<19;i++)await home.touchscreen.tap(point.x,point.y);
+ for(let i=0;i<19;i++){await home.touchscreen.tap(point.x,point.y);assert.equal(await home.locator('#unlock-banner').getAttribute('data-secret-taps'),String(i+1),'tap '+(i+1));}
  assert.equal(await home.evaluate(()=>localStorage.getItem('ok:all-buddies')),null);
  await home.touchscreen.tap(point.x,point.y);
  const flag=await home.evaluate(()=>localStorage.getItem('ok:all-buddies'));
- if(flag!=='true')console.log('Banner gesture diagnostics:',JSON.stringify(await home.evaluate(()=>({events:window.auditTapEvents,phase:document.body.dataset.phase,hit:document.elementFromPoint(innerWidth/2,document.querySelector('.hero-word').getBoundingClientRect().top+20)?.outerHTML.slice(0,200)}))),errors);
+ if(flag!=='true')console.log('Banner gesture diagnostics:',JSON.stringify(await home.evaluate(()=>({events:window.auditTapEvents,count:document.getElementById('unlock-banner').dataset.secretTaps,phase:document.body.dataset.phase,hit:document.elementFromPoint(innerWidth/2,document.querySelector('.hero-word').getBoundingClientRect().top+20)?.outerHTML.slice(0,200)}))),errors);
  assert.equal(flag,'true');await home.locator('#buddy-unlock-note').waitFor({state:'visible'});assert.equal(await home.locator('#buddy-list button:disabled').count(),0);assert.equal(await home.locator('#buddy-list button').count(),6);await home.locator('[data-buddy=krill-gold]').click();assert.equal(await home.locator('[data-buddy=krill-gold]').getAttribute('aria-pressed'),'true');await home.reload();await home.locator('#wardrobe-btn').click();assert.equal(await home.locator('#buddy-list button:disabled').count(),0);assert.equal(await home.locator('[data-buddy=krill-gold]').getAttribute('aria-pressed'),'true');await home.locator('#wardrobe-dialog [data-close]').click();checks.push('20 tablet banner taps unlock all six buddies and persist selection');await home.locator('.home-party').click();await home.waitForURL('**/party.html');assert.equal(await home.locator('.party-mode-nav [aria-current=page]').textContent(),'PUFFER PARTY');await home.close();
  const a=await client('Audit Host',{width:1440,height:900}),b=await client('Audit Guest',{width:390,height:844},true);
  await a.locator('#visibility').selectOption('private');
