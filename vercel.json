@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "npm ci --include=dev",
-  "buildCommand": "npm test && npm run build && npm run check",
+  "buildCommand": "npm test && npm run build && npm run check && npx playwright install chromium --only-shell && npm run test:party-browser:isolated",
   "outputDirectory": "public",
   "functions": {
     "api/index.mjs": {

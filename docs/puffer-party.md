@@ -9,3 +9,5 @@ Hosted games now accept configurable lives, heart cap, extra-heart threshold, an
 Browser acceptance: on an isolated local or preview database, install Playwright Chromium and run `npm run test:party-browser -- http://localhost:3051`. This exercises a private game, custom rules, synchronized elimination, rematch, mobile layout, and Quick Play using independent browser contexts. Avoid a public queue with real players while running the audit.
 
 Vercel builds are gated by `npm test`, the asset build, and `npm run check`. Refreshing an existing room URL reconnects the same browser identity automatically; invitation recipients still join manually. Browser acceptance remains a separate isolated-database check.
+
+The preview build also attempts a full isolated browser acceptance run after unit tests. It starts a loopback worker with in-memory SQLite and no live credentials. Deployment-origin tests now validate the configured canonical origin rather than requiring the original domain.

@@ -33,6 +33,7 @@ try{
  assert.equal(await b.locator('#winner').textContent(),'Audit Guest WINS!');
  checks.push('private lobby, custom rules, turn ownership, hidden fuse, synchronized pop and winner, mobile width');
  await a.locator('#rematch').click();await Promise.all([phase(a,'playing'),phase(b,'playing')]);
+ await b.reload();await b.waitForFunction(()=>!document.getElementById('room').hidden);assert.equal(await b.locator('#room-code').textContent(),code);
  checks.push('rematch');
  const c=await client('Quick A',{width:1200,height:850}),d=await client('Quick B',{width:390,height:844},true);
  await c.locator('#quick-size').selectOption('2');await d.locator('#quick-size').selectOption('2');

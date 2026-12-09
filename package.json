@@ -16,7 +16,8 @@
     "test:audio": "node scripts/audio-audit.mjs",
     "test:mobile": "node scripts/mobile-flow-audit.mjs",
     "test:art": "node scripts/art-audit.mjs",
-    "test:party-browser": "node scripts/party-browser-audit.mjs"
+    "test:party-browser": "node scripts/party-browser-audit.mjs",
+    "test:party-browser:isolated": "node scripts/party-browser-isolated.mjs"
   },
   "devDependencies": {
     "wrangler": "4.151.1",
