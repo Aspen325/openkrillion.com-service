@@ -11,8 +11,8 @@ export function dailyEdition(date){
  const index=Math.floor((Date.parse(date)-Date.parse(archiveStart))/DAY);
  return Number.isFinite(index)&&index>=0?dates[index%dates.length]:null;
 }
-export function chooseEdition(value){
- if(value==='random')return dates[crypto.getRandomValues(new Uint32Array(1))[0]%dates.length];
+export function chooseEdition(value,excluded=[]){
+ if(value==='random'){const available=dates.filter(date=>!excluded.includes(date));const pool=available.length?available:dates;return pool[crypto.getRandomValues(new Uint32Array(1))[0]%pool.length];}
  return hasEdition(value)?value:null;
 }
 const texts=new Map(),pending=new Map(),metaCache=new Map();

@@ -255,3 +255,33 @@ test('host rules are server controlled; exhausted decks rotate across archive ed
   assert.equal(r.category,1);assert.equal(r.prompt,'New category');assert.equal(loads,2);
  }finally{sqlite.close()}
 });
+
+
+test('daily historical puzzle is pinned; completion redirects stale starts to random and midnight unlocks new daily',async t=>{
+ const {sqlite,db}=fixture(),{ARCHIVE_INDEX}=await import('../src/historical-index.mjs');
+ const realFetch=globalThis.fetch;let archiveRequests=0;
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-09T18:00:00Z')});
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  const m=String(url).match(/\/daily\/(\d{4}-\d{2}-\d{2})\/meta\.json$/);
+  if(!m)return realFetch(url,options);archiveRequests++;
+  const date=m[1],entry=ARCHIVE_INDEX[date];
+  return Response.json({game_id:date,mode:'daily',prompts:entry.files.map((f,i)=>({round:i+1,folder:f.folder,prompt:'Archived '+date+' prompt '+i,answers:i===6?entry.count-6:1}))});
+ });
+ const env={DB:db,PLATFORM:'vercel',HISTORICAL_ARCHIVE:'true',LOCAL_DEVELOPMENT:'true',REFERENCE_SYNC:'false'};
+ let cookie='';
+ const call=async(path,data)=>{const req=new Request('https://example.vercel.app'+path,{headers:{Cookie:cookie},...(data===undefined?{}:{method:'POST',body:JSON.stringify(data)})});const res=await worker.fetch(req,env,{});if(res.headers.has('Set-Cookie'))cookie=res.headers.get('Set-Cookie').split(';')[0];assert.equal(res.status,200);return res.json()};
+ try{
+  let info=await call('/api/today');assert.equal(info.originalDate,'2026-07-16');assert.equal(info.dailyCompleted,false);
+  assert.ok(sqlite.prepare('SELECT content FROM puzzles WHERE date=?').get(info.date));
+  const daily=await call('/api/start',{});assert.equal(daily.mode,'daily');assert.equal((await call('/api/start',{})).runId,daily.runId);
+  for(let round=0;round<7;round++){await call('/api/answer',{runId:daily.runId,round,answer:'',timeout:true});if(round<6)await call('/api/next',{runId:daily.runId});}
+  info=await call('/api/today');assert.equal(info.dailyCompleted,true);assert.equal(info.dailyRunId,daily.runId);
+  const practice=await call('/api/start',{});assert.equal(practice.mode,'practice');assert.notEqual(practice.originalDate,info.originalDate);assert.notEqual(practice.runId,daily.runId);
+  assert.equal((await call('/api/state?run='+daily.runId)).completed,true);
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM runs WHERE mode='daily'").get().n,1);
+  t.mock.timers.setTime(new Date('2026-12-10T05:00:01Z').getTime());
+  info=await call('/api/today');assert.equal(info.date,'2026-12-10');assert.equal(info.originalDate,'2026-07-17');assert.equal(info.dailyCompleted,false);
+  const next=await call('/api/start',{});assert.equal(next.mode,'daily');assert.notEqual(next.runId,daily.runId);assert.equal(next.originalDate,'2026-07-17');
+  assert.ok(archiveRequests>=1);
+ }finally{sqlite.close();t.mock.timers.reset();}
+});

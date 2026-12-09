@@ -1,7 +1,7 @@
 import { TIERS, BANDS, ROUND_MS, bandFor, shareText, etDate } from './rules.mjs';
 import { Ocean } from './ocean.mjs';
 import { installViewport, focusAnswer } from './viewport.mjs';
-import { diveStartRequest, preferredEdition } from './dive-selection.mjs';
+import { diveStartRequest, preferredEdition, defaultDailySelection } from './dive-selection.mjs';
 import { Sound } from './sound.mjs';
 import { DROP_MS,chipMotion, easeInOut, easeOut, iconFor, tierImage, diveChart, distributionChart } from './presentation.mjs';
 
@@ -26,8 +26,34 @@ function updateResume(){
  button.textContent=(game?.completed?'VIEW LAST RESULTS':'RESUME DIVE ▼')+(label?' · '+label:'');
 }
 function selectedEdition(){return $('archive-picker').hidden?'daily':$('archive-edition').value||'daily';}
-function selectEdition(value){const select=$('archive-edition');if(Array.from(select.options).some(option=>option.value===value)){select.value=value;write('ok:edition',value);updateEditionButton();}}
-function updateEditionButton(){const value=selectedEdition();$('start-btn').textContent=value==='daily'?'▼ BEGIN DESCENT ▼':'▼ NEW HISTORICAL DIVE ▼';}
+function selectEdition(value){const select=$('archive-edition');if(Array.from(select.options).some(option=>option.value===value)){select.value=value;write('ok:edition',value);if(today?.date)write('ok:edition-date',today.date);updateEditionButton();}}
+function updateEditionButton(){const value=selectedEdition();$('start-btn').textContent=value==='daily'?'▼ BEGIN DESCENT ▼':value==='random'?'▼ RANDOM HISTORICAL DIVE ▼':'▼ NEW HISTORICAL DIVE ▼';}
+function updateDailyControls(){
+ const completed=!!today?.dailyCompleted,option=$('archive-edition').querySelector('option[value="daily"]');
+ if(option){option.textContent=completed?'Today’s dive · completed':'Today’s dive';option.disabled=completed&&!!today?.archiveAvailable;}
+ $('daily-results-btn').hidden=!completed||!today?.dailyRunId;
+ $('daily-status').hidden=!completed;$('daily-status').textContent=completed?'Daily dive complete · a new challenge arrives at midnight Eastern.':'';
+}
+function markDailyComplete(runId){
+ if(!today||!runId)return;
+ const changed=!today.dailyCompleted;today.dailyCompleted=true;today.dailyRunId=runId;
+ if(changed&&today.archiveAvailable)selectEdition('random');updateDailyControls();
+}
+let dailyRefresh=null;
+async function refreshDaily(){
+ if(dailyRefresh)return dailyRefresh;
+ dailyRefresh=(async()=>{const next=await api('today'),previous=today;today=next;
+  $('day-number').textContent='DIVE #'+today.dayNumber;$('sample-note').hidden=!today.sample;
+  const stored=read('ok:edition','daily'),day=read('ok:edition-date',null);
+  if(today.archiveAvailable){const selection=defaultDailySelection({completed:today.dailyCompleted,newDay:day!==today.date,previous:stored});selectEdition(selection);}
+  updateDailyControls();return previous?.date!==today.date;
+ })().finally(()=>dailyRefresh=null);
+ return dailyRefresh;
+}
+async function viewDailyResults(){
+ if(busy||!today?.dailyRunId)return;busy=true;const version=++flowVersion;
+ try{await homePending;const response=await gameApi('state?run='+encodeURIComponent(today.dailyRunId));if(version!==flowVersion)return;cancelPresentation();setGame(response);paused=false;await showResults();}catch(e){if(version===flowVersion){$('boot-error').textContent=e.message;$('boot-error').hidden=false;}}finally{if(version===flowVersion)busy=false;}
+}
 
 const analyticsAllowed=location.hostname==='openkrillion.com'&&!navigator.webdriver&&!runtime.local;
 function track(name,props={}){if(!analyticsAllowed)return;window.plausible?.(name,{props});window.gtag?.('event',name.toLowerCase().replace(/[^a-z0-9_]/g,'_'),props);window.clarity?.('event',name);}
@@ -47,11 +73,14 @@ const buddyOptions=[{id:'krill',name:'The Krill',streak:0,src:'/assets/krill.svg
 applySettings();
 function updateHud(){const results=game?.results||[];currentScore=results.reduce((s,r)=>s+r.score,0);$('score').textContent=Math.round(visualScore);$('depth').textContent=Math.round(scene.depth).toLocaleString('en-US')+'m';$('round-label').textContent=game?(game.completed?'DIVE COMPLETE':`PROMPT ${Math.min(7,game.round+1)} OF 7`):'SURFACE';document.querySelectorAll('#round-dots i').forEach((dot,i)=>{const r=results.find(r=>r.round===i);dot.className=r?'done':i===(game?.round??-1)?'active':'';dot.style.setProperty('--dot-color',r?'#ffd166':'#26364b')});}
 function saveRun(atMenu=false){if(!game)return;write('ok:run',{runId:game.runId,date:game.date,mode:game.mode,atMenu});}
-function setGame(value){game=value;clockOffset=0;clockAtServer=typeof game.serverNow==='number'?game.serverNow-Date.now():0;visualScore=game.results.reduce((sum,r)=>sum+r.score,0);saveRun();updateHud();updateResume();}
+function setGame(value){game=value;if(value.mode==='daily'&&value.completed&&value.date===today?.date)markDailyComplete(value.runId);else if(value.dailyCompleted&&value.dailyRunId&&today?.date===etDate())markDailyComplete(value.dailyRunId);clockOffset=0;clockAtServer=typeof game.serverNow==='number'?game.serverNow-Date.now():0;visualScore=game.results.reduce((sum,r)=>sum+r.score,0);saveRun();updateHud();updateResume();}
 async function begin(practice=false,edition=selectedEdition()){
- if(busy)return;const payload=diveStartRequest(edition,practice);busy=true;const version=++flowVersion;cancelPresentation();$('start-btn').disabled=true;$('boot-error').hidden=true;
+ if(busy)return;busy=true;const version=++flowVersion;cancelPresentation();$('start-btn').disabled=true;$('boot-error').hidden=true;
  try{
   await homePending;if(version!==flowVersion)return;
+  if(today&&Date.now()>=today.resetsAt){const changed=await refreshDaily();if(changed&&!practice)edition=selectedEdition();}
+  if(version!==flowVersion)return;
+  const payload=diveStartRequest(edition,practice);
   await sound.init();if(version!==flowVersion)return;
   let response=await gameApi('start',payload);
   if(version!==flowVersion)return;
@@ -178,13 +207,14 @@ function closeGuide(){$('guide').open=false;void resumeGame();}
 function doAction(action){
  if(action==='home'){returnToMenu();return;}
  if(action==='daily'||action==='practice'){
-  returnToMenu();if(action==='daily'){selectEdition('daily');void begin(false,'daily');}else void begin(true);return;
+  returnToMenu();if(action==='daily'){const edition=today?.dailyCompleted&&today.archiveAvailable?'random':'daily';selectEdition(edition);void begin(false,edition);}else if(today?.dailyCompleted&&today.archiveAvailable){selectEdition('random');void begin(true,'random');}else void begin(true);return;
  }
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
  if(action==='guide')openGuide();if(action==='settings')openDialog('settings-dialog');if(action==='logbook')openLogbook();
 }
 function tick(){if(game&&['preview','answering'].includes(phase)&&!paused){const remaining=game.roundStart+ROUND_MS-now();if(now()<game.roundStart){const count=Math.max(1,Math.ceil((game.roundStart-now())/1000));$('preview-label').textContent=`descending · the clock starts in ${count}`;$('timer-number').textContent=count;document.documentElement.style.setProperty('--time',1);}else{if(phase==='preview'){setPhase('answering');$('answer').disabled=false;$('preview-label').textContent='';focusAnswer($('answer'));}$('submit-btn').disabled=busy||!$('answer').value.trim();const seconds=Math.max(0,Math.ceil(remaining/1000));document.body.classList.toggle('timer-hot',remaining<=3050);$('timer-number').textContent=seconds;document.documentElement.style.setProperty('--time',Math.max(0,remaining/ROUND_MS));document.documentElement.style.setProperty('--urgency',seconds<=3&&!scene.reduced?(1-seconds/4)*(.35+Math.sin(Date.now()*.012)*.2):0);if(seconds>0&&seconds<=3&&seconds!==lastTick){sound.event('tick');lastTick=seconds;}if(remaining<=0&&!autoSent&&!busy){autoSent=true;void submit(true);}}}else document.documentElement.style.setProperty('--urgency',0);if($('reset-countdown')&&game){const d=Math.max(0,(game.resetsAt-Date.now())/1000),h=Math.floor(d/3600),m=Math.floor(d%3600/60),s=Math.floor(d%60);$('reset-countdown').textContent=`next dive in ${h}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}if(game)$('depth').textContent=Math.round(scene.depth).toLocaleString('en-US')+'m';}
-$('archive-edition').addEventListener('change',()=>{write('ok:edition',selectedEdition());updateEditionButton();});
+$('archive-edition').addEventListener('change',()=>selectEdition(selectedEdition()));
+$('daily-results-btn').addEventListener('click',viewDailyResults);
 $('resume-btn').addEventListener('click',resumeDive);$('start-btn').addEventListener('click',()=>begin(false));$('practice-btn').addEventListener('click',()=>begin(true));$('menu-btn').addEventListener('click',()=>openDialog('menu-dialog'));$('settings-btn').addEventListener('click',()=>openDialog('settings-dialog'));$('wardrobe-btn').addEventListener('click',openWardrobe);$('logbook-btn').addEventListener('click',openLogbook);$('guide-btn').addEventListener('click',openGuide);$('guide-link').addEventListener('click',openGuide);$('close-guide').addEventListener('click',closeGuide);$('guide').addEventListener('toggle',()=>{$('guide').open?void pauseGame():void resumeGame()});$('next-btn').addEventListener('click',next);
 $('mute-btn').addEventListener('click',async()=>{await sound.init();settings.muted=!settings.muted;write('ok:settings',settings);applySettings();});$('mascot').addEventListener('click',async()=>{await sound.init();sound.event('blub');$('mascot').classList.remove('poked');void $('mascot').offsetWidth;$('mascot').classList.add('poked');setTimeout(()=>$('mascot').classList.remove('poked'),1000)});
 $('answer-form').addEventListener('submit',e=>{e.preventDefault();void submit(false)});$('answer').addEventListener('input',()=>{if(!game)return;const r=$('answer').getBoundingClientRect();scene.typeAt(r.left+14+Math.min(11*$('answer').value.length,r.width-28),r.top+5);write('ok:draft:'+game.runId+':'+game.round,$('answer').value);if(correction!==$('answer').value){correction=null;$('submit-btn').textContent='DIVE';$('answer-status').textContent=''}tick()});
@@ -202,7 +232,7 @@ setInterval(tick,80);
 (async()=>{
  const version=flowVersion;
  try{
-  today=await api('today');void loadHistoricalOptions();$('day-number').textContent='DIVE #'+today.dayNumber;$('sample-note').hidden=!today.sample;
+  await refreshDaily();void loadHistoricalOptions();
   const saved=read('ok:run',null);
   if(saved?.runId&&(saved.date===today.date||saved.mode==='practice')){
    try{
@@ -244,7 +274,11 @@ async function loadHistoricalOptions(){
   const a=await api('archive');if(!a.editions?.length)return;
   const select=$('archive-edition'),wanted=new URLSearchParams(location.search).get('archive');
   select.replaceChildren(new Option('Today’s dive','daily'),new Option('Random historical dive','random'),...a.editions.map(e=>new Option(e.date+' · '+e.answers.toLocaleString()+' answers',e.date)));
-  select.value=preferredEdition(a.editions,wanted,read('ok:edition','daily'));
-  $('archive-picker').hidden=false;updateEditionButton();
+  const choice=preferredEdition(a.editions,wanted,read('ok:edition','daily'));
+  $('archive-picker').hidden=false;selectEdition(defaultDailySelection({completed:!!today?.dailyCompleted,previous:choice}));updateDailyControls();
  }catch{}
 }
+
+// An open menu updates after midnight or when another tab completes the daily.
+function checkDaily(){if(phase==='intro'&&!busy&&today)void refreshDaily().catch(()=>{});}
+setInterval(checkDaily,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDaily()});

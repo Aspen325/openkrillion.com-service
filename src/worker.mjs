@@ -8,10 +8,11 @@ import { homePage, infoPage } from './html.mjs';
 import { DEMO, expandSample } from './demo.mjs';
 import { TIERS, normalize, matchAnswer, etDate, resetAt, ROUND_MS, PREVIEW_MS } from '../public/rules.mjs';
 
-const cache = new Map();
-const pending = new Map();
+const caches = new WeakMap();
+const pendings = new WeakMap();
+function byDatabase(store,db){if(!store.has(db))store.set(db,new Map());return store.get(db);}
 let lastRateCleanup = -1;
-function remember(date,puzzle) { cache.set(date,puzzle); if(cache.size>7) cache.delete(cache.keys().next().value); }
+function remember(env,date,puzzle) { const cache=byDatabase(caches,env.DB);cache.set(date,puzzle);if(cache.size>7)cache.delete(cache.keys().next().value); }
 const json = (data, status = 200, extra = {}) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...extra } });
 const fail = (message, status = 400) => json({ error: message }, status);
 const playerId = request => request.headers.get('Cookie')?.match(/(?:^|;\s*)ok_player=([a-f0-9-]{36})/)?.[1];
@@ -37,16 +38,27 @@ export async function syncPuzzle(env, date = etDate()) {
   const puzzle = validateReference(await t.json(), await r.json(), date);
   await env.DB.prepare('INSERT INTO puzzles(date,day_number,source,content) VALUES(?,?,?,?) ON CONFLICT(date) DO UPDATE SET day_number=excluded.day_number, source=excluded.source, content=excluded.content, updated_at=CURRENT_TIMESTAMP').bind(date, puzzle.dayNumber, puzzle.source, JSON.stringify(puzzle)).run();
   if (env.BUCKET) await env.BUCKET.put(`puzzles/${date}.json`, JSON.stringify(puzzle), { httpMetadata: { contentType: 'application/json' } });
-  remember(date, puzzle);
+  remember(env,date, puzzle);
   return puzzle;
 }
 async function puzzleFor(env, date) {
   if(date.startsWith('archive:'))return historicalPuzzle(date.slice(8));
+  const cache=byDatabase(caches,env.DB),pending=byDatabase(pendings,env.DB);
   if (cache.has(date)) return cache.get(date);
   const row = await env.DB.prepare('SELECT content FROM puzzles WHERE date=?').bind(date).first();
-  if (row) { const p = expandSample(JSON.parse(row.content)); remember(date, p); return p; }
+  if (row) { const p = expandSample(JSON.parse(row.content)); remember(env,date, p); return p; }
   const historical=env.HISTORICAL_ARCHIVE==='true' ? dailyEdition(date) : null;
-  if(historical){const p=await historicalPuzzle(historical,date);remember(date,p);return p;}
+  if(historical){
+    if(!pending.has(date))pending.set(date,(async()=>{
+      const candidate=await historicalPuzzle(historical,date);
+      // Persist the first choice before it is shown. All server instances and
+      // subsequent deployments use the winning row for this calendar date.
+      await saveSample(env,candidate);
+      const row=await env.DB.prepare('SELECT content FROM puzzles WHERE date=?').bind(date).first();
+      const pinned=JSON.parse(row.content);remember(env,date,pinned);return pinned;
+    })().finally(()=>pending.delete(date)));
+    return pending.get(date);
+  }
   if (env.REFERENCE_SYNC === 'true' && date === etDate()) {
     try {
       if (!pending.has(date)) pending.set(date,syncPuzzle(env,date).finally(()=>pending.delete(date)));
@@ -105,7 +117,11 @@ async function api(request, env, url) {
     const selected=chooseEdition('random');if(!selected)throw Error('Unknown historical edition');
     return historicalPuzzle(selected);
   },limit});
-  if (request.method === 'GET' && path === '/api/today') return json(promptDTO(await puzzleFor(env, date)));
+  if (request.method === 'GET' && path === '/api/today') {
+    const puzzle=await puzzleFor(env,date);
+    const run=player?await env.DB.prepare("SELECT id,completed FROM runs WHERE player=? AND date=? AND mode='daily'").bind(player,date).first():null;
+    return json({...promptDTO(puzzle),archiveAvailable:env.HISTORICAL_ARCHIVE==='true',dailyCompleted:!!run?.completed,dailyRunId:run?.completed?run.id:null});
+  }
   if (request.method === 'GET' && path === '/api/health') return json({ ok: true, name: SITE.name, database: !!(await env.DB.prepare('SELECT 1 AS ok').first()), storage: !!env.BUCKET, storageMode: env.PLATFORM === 'vercel' ? 'database-and-cdn' : 'r2' });
   if (request.method === 'GET' && path === '/api/state') {
     const run = await ownRun(env, url.searchParams.get('run'), player);
@@ -134,20 +150,26 @@ async function api(request, env, url) {
   let data; try { const raw = await request.text(); if (raw.length > 8000) return fail('Request is too large.', 413); data = JSON.parse(raw); } catch { return fail('Invalid request.'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('Invalid request.');
   if (path === '/api/start') {
-    const id = player || crypto.randomUUID(), mode = data.practice === true ? 'practice' : 'daily';
-    let runDate=date;
-    if(mode==='practice'&&env.HISTORICAL_ARCHIVE==='true'&&data.edition!=='daily'){
-      const selected=chooseEdition(data.edition||'2026-07-16');if(!selected)return fail('Unknown historical edition.',400);
-      runDate='archive:'+selected;
+    const id=player||crypto.randomUUID(),archiveEnabled=env.HISTORICAL_ARCHIVE==='true';
+    let mode=data.practice===true?'practice':'daily',runDate=date,edition=data.edition;
+    const daily=await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id,date).first();
+    // A repeat daily request after completion is a fresh random historical run,
+    // not another ranked daily score. Old clients and stale tabs also benefit.
+    if(mode==='daily'&&daily?.completed&&archiveEnabled){mode='practice';edition='random';}
+    let run=mode==='daily'?daily:null;
+    if(!run){
+      if(mode==='practice'&&archiveEnabled&&edition!=='daily'){
+        const todayPuzzle=await puzzleFor(env,date);
+        const selected=chooseEdition(edition||'random',[todayPuzzle.originalDate].filter(Boolean));
+        if(!selected)return fail('Unknown historical edition.',400);
+        runDate='archive:'+selected;
+      }
+      const puzzle=await puzzleFor(env,runDate);if(!runDate.startsWith('archive:'))await saveSample(env,puzzle);
+      const rid=crypto.randomUUID();
+      await env.DB.prepare('INSERT OR IGNORE INTO runs(id,player,date,mode,round_start,created_at) VALUES(?,?,?,?,?,?)').bind(rid,id,runDate,mode,Date.now()+PREVIEW_MS,Date.now()).run();
+      run=mode==='daily'?await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id,date).first():await ownRun(env,rid,id);
     }
-    const puzzle=await puzzleFor(env,runDate); if(!runDate.startsWith('archive:'))await saveSample(env,puzzle);
-    let run = mode === 'daily' ? await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id, date).first() : null;
-    if (!run) {
-      const rid = crypto.randomUUID();
-      await env.DB.prepare('INSERT OR IGNORE INTO runs(id,player,date,mode,round_start,created_at) VALUES(?,?,?,?,?,?)').bind(rid, id, runDate, mode, Date.now() + PREVIEW_MS, Date.now()).run();
-      run = mode === 'daily' ? await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id,date).first() : await ownRun(env,rid,id);
-    }
-    return json(await state(env, run), 200, { 'Set-Cookie': `ok_player=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${url.protocol === 'https:' ? '; Secure' : ''}` });
+    return json({...await state(env,run),dailyCompleted:!!daily?.completed,dailyRunId:daily?.completed?daily.id:null},200,{'Set-Cookie':`ok_player=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${url.protocol==='https:'?'; Secure':''}`});
   }
   if (path === '/api/pause') {
     const run = await ownRun(env,data.runId,player);

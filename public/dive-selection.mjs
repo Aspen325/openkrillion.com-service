@@ -9,3 +9,10 @@ export function preferredEdition(editions,urlEdition,savedEdition){
  const valid=new Set(['daily','random',...editions.map(e=>e.date)]);
  return [urlEdition,savedEdition,'daily'].find(value=>valid.has(value));
 }
+
+// The calendar day, not a historical edition's original date, governs the mode.
+export function defaultDailySelection({completed=false,newDay=false,previous='daily'}={}){
+ if(completed&&previous==='daily')return 'random';
+ if(newDay)return completed?'random':'daily';
+ return previous;
+}
