@@ -1,5 +1,6 @@
 import {TIERS,ROUND_MS,PREVIEW_MS} from './rules.mjs';
 import {Ocean} from './ocean.mjs';
+import {installViewport,focusAnswer} from './viewport.mjs';
 import {Sound} from './sound.mjs';
 import {DROP_MS,chipMotion,easeInOut,easeOut,iconFor,tierImage} from './presentation.mjs';
 const $=id=>document.getElementById(id);
@@ -11,7 +12,7 @@ $('code').value=(params.get('room')||'').toUpperCase().slice(0,8);
 let settings={};try{$('name').value=localStorage.getItem('ok:mp-name')||'';settings=JSON.parse(localStorage.getItem('ok:settings')||'{}')}catch{}
 scene.lowPower=!!settings.lowPower;document.body.classList.toggle('low-power',scene.lowPower);document.body.classList.toggle('colorblind',!!settings.colorblind);
 sound.mute(!!settings.muted);
-function viewport(){root.style.setProperty('--vh',(visualViewport?.height||innerHeight)+'px')}viewport();window.visualViewport?.addEventListener('resize',viewport);window.addEventListener('resize',viewport);
+installViewport();
 const error=msg=>{$('error').textContent=msg||'';$('mp-game-error').textContent=msg||''};
 async function api(action,data){
  const url='/api/multiplayer/'+action+(data===undefined?'?code='+encodeURIComponent(room.code):'');
@@ -22,7 +23,7 @@ const color=p=>colors[p.slot%colors.length]||colors[0];
 const me=()=>room?.players.find(p=>p.me);
 const msLeft=()=>Math.max(0,(room?.deadline??0)-(Date.now()+offset));
 function phase(value){
- if(view===value)return;view=value;document.body.dataset.phase=value;scene.setPhase(value);
+ if(view===value)return;view=value;if(value!=='answering'&&document.activeElement===$('answer'))$('answer').blur();document.body.dataset.phase=value;scene.setPhase(value);
  $('prompt-card').hidden=!['preview','answering'].includes(value);$('answer-dock').hidden=value!=='answering';
  $('preview-label').hidden=value!=='preview';$('landing').hidden=value!=='landed';$('results').hidden=value!=='done';
  $('falling-answer').hidden=value!=='plunge';$('tier-ladder').hidden=value!=='plunge';
@@ -113,7 +114,7 @@ function show(next){
     const first=view!=='answering';phase('answering');locked=locked||room.submitted;
     $('answer').disabled=locked||busy||!msLeft();$('submit-btn').disabled=locked||busy||!msLeft()||!$('answer').value.trim();
     if(locked)$('answer-status').textContent='Answer locked in · waiting for other divers';
-    if(first&&!locked&&matchMedia('(pointer:fine)').matches)$('answer').focus({preventScroll:true});
+    if(first&&!locked)focusAnswer($('answer'));
    }
    if(room.phase==='intermission')playReveal();
   }

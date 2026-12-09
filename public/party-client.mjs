@@ -1,5 +1,6 @@
 import {TIERS} from './rules.mjs';
 import {Sound} from './sound.mjs';
+import {installViewport,focusAnswer} from './viewport.mjs';
 const $=id=>document.getElementById(id),sound=new Sound();
 const buddies=new Set(['krill','krill-gold','schooler','rare','deepcut','evil']);
 const buddySrc=p=>'/assets/'+(buddies.has(p.buddy)?p.buddy:'krill')+'.svg';
@@ -13,7 +14,7 @@ async function api(action,data){
 }
 const ownTurn=()=>room?.phase==='playing'&&room.turn===room.seat;
 function controls(){
- $('answer').disabled=!ownTurn()||busy;$('submit').disabled=!ownTurn()||busy||!$('answer').value.trim();
+ $('answer').readOnly=busy&&ownTurn();$('answer').disabled=!ownTurn();$('submit').disabled=!ownTurn()||busy||!$('answer').value.trim();
  $('start').disabled=busy||room?.players.length<2;$('rematch').disabled=busy;
 }
 function drawRing(){
@@ -38,7 +39,7 @@ function show(next){
  const rule=room.rules;$('room-rules').textContent=rule?rule.startHearts+' starting hearts · '+rule.maxHearts+' cap · '+rule.heartPoints+' pts per heart · '+rule.minFuse/1000+'–'+rule.maxFuse/1000+'s fuse · '+rule.passFloor/1000+'s pass floor':'';
  $('start').hidden=!room.host||room.quick;$('copy').hidden=room.rated;$('lobby-note').textContent=room.quick?(room.rated?'Rated · ':'Quick Play · ')+room.players.length+' / '+room.capacity+' divers · starts automatically when full.':(room.visibility==='public'?'Public room · ':'Private room · ')+'Host can start with two or more players ('+room.players.length+'/'+room.capacity+').';$('lobby-members').replaceChildren(...room.players.map(p=>{const el=document.createElement('span');el.textContent=p.name+(p.host?' · host':'')+(p.me?' (you)':'');return el}));
  if(room.phase!=='lobby'){
-  const key=room.code+':'+room.turnId;if(key!==turnKey){turnKey=key;confirmation=null;$('answer').value='';$('submit').textContent='PASS →';$('note').textContent='';if(ownTurn()&&matchMedia('(pointer:fine)').matches)requestAnimationFrame(()=>$('answer').focus({preventScroll:true}))}
+  const key=room.code+':'+room.turnId;if(key!==turnKey){turnKey=key;confirmation=null;$('answer').value='';$('submit').textContent='PASS →';$('note').textContent='';if(ownTurn())requestAnimationFrame(()=>focusAnswer($('answer')));else if(document.activeElement===$('answer'))$('answer').blur()}
   $('category').textContent='CATEGORY '+(room.category+1);$('prompt').textContent=room.prompt;
   $('turn-status').textContent=room.phase==='finished'?'MATCH COMPLETE':room.phase==='pop'?'POP!':ownTurn()?'YOUR TURN — PASS IT!':room.players[room.turn].name+' has the puffer';
   drawRing();$('fish').style.setProperty('--inflate',String(1+room.tension*.6));$('fish').style.setProperty('--pulse',String(Math.max(.23,1-room.tension*.7))+'s');$('fish').classList.toggle('pop',room.phase==='pop'||room.phase==='finished');
@@ -105,3 +106,5 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.hre
  busy=true;
  try{const res=await fetch('/api/party/status?code='+encodeURIComponent(code),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(res.ok){show(await res.json());clearInterval(timer);timer=setInterval(poll,850)}}catch{}finally{busy=false;controls()}
 })();
+
+installViewport({onChange:m=>{if(m.keyboard&&document.activeElement===$('answer'))requestAnimationFrame(()=>{const input=$('answer');if(document.activeElement!==input)return;const r=input.getBoundingClientRect();if(r.bottom>m.top+m.height-8||r.top<m.top)input.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})})}});

@@ -13,3 +13,5 @@ Vercel builds are gated by `npm test`, the asset build, and `npm run check`. Ref
 The preview build also attempts a full isolated browser acceptance run after unit tests. It starts a loopback worker with in-memory SQLite and no live credentials. Deployment-origin tests now validate the configured canonical origin rather than requiring the original domain.
 
 Vercel's build image lacks libnspr4 for the regular Playwright browser. The branch verification build uses a pinned serverless Chromium installed only under /tmp; the normal local browser command remains unchanged.
+
+Mobile viewport handling is shared by all game modes. Height-only changes retain the ocean canvas backing buffer, and compact typing controls use the visual viewport. Touch users tap to focus rather than receiving forced keyboard focus. Puffer Party puts the question and answer together ahead of the arena on touch screens.
