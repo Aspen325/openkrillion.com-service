@@ -1,0 +1,44 @@
+import {chromium} from 'playwright';
+import assert from 'node:assert/strict';
+import {mkdir,writeFile} from 'node:fs/promises';
+const base=(process.argv[2]||'http://localhost:3051').replace(/\/$/,'');
+const out='output/playwright/party';await mkdir(out,{recursive:true});
+const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+const contexts=[],errors=[],checks=[];
+async function client(name,viewport,isMobile=false){
+ const c=await browser.newContext({viewport,isMobile,hasTouch:isMobile,reducedMotion:'reduce'});contexts.push(c);
+ const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));await p.goto(base+'/party.html');await p.locator('#name').fill(name);return p;
+}
+async function phase(p,value){await p.waitForFunction(v=>document.body.dataset.partyPhase===v,value,{timeout:45000});}
+try{
+ const a=await client('Audit Host',{width:1440,height:900}),b=await client('Audit Guest',{width:390,height:844},true);
+ await a.locator('#visibility').selectOption('private');
+ await a.locator('#capacity').selectOption('2');
+ await a.locator('#custom-rules summary').click();
+ for(const [id,value] of [['start-hearts','1'],['max-hearts','1'],['min-fuse','5'],['max-fuse','5'],['pass-floor','3']])await a.locator('#'+id).fill(value);
+ await a.locator('#create').click();await phase(a,'lobby');
+ const code=await a.locator('#room-code').textContent();
+ await b.locator('#code').fill(code);await b.locator('#join').click();await phase(b,'lobby');
+ await a.waitForFunction(()=>!document.getElementById('start').disabled);
+ assert.match(await b.locator('#room-rules').textContent(),/1 starting hearts/);
+ await a.locator('#start').click();await Promise.all([phase(a,'playing'),phase(b,'playing')]);
+ assert.equal(await a.locator('#answer').isEnabled(),true);
+ assert.equal(await b.locator('#answer').isEnabled(),false);
+ const state=await b.evaluate(async code=>await(await fetch('/api/party/status?code='+code)).json(),code);
+ assert.ok(!('deadline' in state));assert.ok(!('puzzle' in state));assert.ok(!('id' in state.players[0]));
+ await b.screenshot({path:out+'/mobile-match.png'});await a.screenshot({path:out+'/desktop-match.png'});
+ assert.equal(await b.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await Promise.all([phase(a,'finished'),phase(b,'finished')]);
+ assert.equal(await a.locator('#winner').textContent(),'Audit Guest WINS!');
+ assert.equal(await b.locator('#winner').textContent(),'Audit Guest WINS!');
+ checks.push('private lobby, custom rules, turn ownership, hidden fuse, synchronized pop and winner, mobile width');
+ await a.locator('#rematch').click();await Promise.all([phase(a,'playing'),phase(b,'playing')]);
+ checks.push('rematch');
+ const c=await client('Quick A',{width:1200,height:850}),d=await client('Quick B',{width:390,height:844},true);
+ await c.locator('#quick-size').selectOption('2');await d.locator('#quick-size').selectOption('2');
+ await c.locator('#quick').click();await phase(c,'lobby');
+ await d.locator('#quick').click();await Promise.all([phase(c,'playing'),phase(d,'playing')]);
+ assert.equal(await c.locator('#room-code').textContent(),await d.locator('#room-code').textContent());
+ checks.push('two-client Quick Play auto-start');
+ assert.deepEqual(errors,[]);console.log(JSON.stringify({ok:true,checks,errors}));await writeFile(out+'/report.json',JSON.stringify({checks,errors},null,2));
+}finally{for(const c of contexts)await c.close();await browser.close();}

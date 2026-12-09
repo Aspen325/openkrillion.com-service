@@ -234,3 +234,24 @@ test('rated room matchmaking and rating ledger settle exactly once',async()=>{
   assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM party_rating_results').get().n,2);
  }finally{sqlite.close()}
 });
+
+
+test('host rules are server controlled; exhausted decks rotate across archive editions',async()=>{
+ const {sqlite,db}=fixture(),{party}=await import('../src/party.mjs');let time=1000000000,loads=0;
+ const a={},b={};
+ const puzzleFor=async(e,excluded=[])=>{loads++;if(loads>1)assert.ok(excluded.includes('2026-07-16'));return {originalDate:loads===1?'2026-07-16':'2026-07-17',prompts:[{text:loads===1?'First category':'New category',answers:[{answer:'China',tier:'schooler'}]}]}};
+ async function call(c,action,data){
+  const url=new URL('https://example.vercel.app/api/party/'+action+(data===undefined?'?code='+c.code:''));
+  const req=new Request(url,data===undefined?{}:{method:'POST',body:JSON.stringify(data),headers:{Origin:url.origin}});
+  const res=await party(req,{DB:db},url,c.id,{puzzleFor,limit:async()=>true,now:()=>time,fuse:()=>10000});
+  const cookie=res.headers.get('Set-Cookie');if(cookie)c.id=cookie.match(/ok_player=([^;]+)/)[1];const body=await res.json();if(body.code)c.code=body.code;return body;
+ }
+ try{
+  let r=await call(a,'create',{name:'A',capacity:16,rules:{startHearts:3,maxHearts:8,heartPoints:500}});
+  assert.equal(r.capacity,16);assert.equal(r.rules.startHearts,3);assert.equal(r.maxHearts,8);
+  await call(b,'join',{name:'B',code:a.code});
+  r=await call(a,'start',{code:a.code});assert.equal(r.players[0].hearts,3);assert.equal(r.prompt,'First category');
+  time+=10000;await call(a,'status');time+=2400;r=await call(a,'status');
+  assert.equal(r.category,1);assert.equal(r.prompt,'New category');assert.equal(loads,2);
+ }finally{sqlite.close()}
+});
