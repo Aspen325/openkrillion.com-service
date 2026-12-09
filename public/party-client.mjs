@@ -14,7 +14,7 @@ async function api(action,data){
 }
 const ownTurn=()=>room?.phase==='playing'&&room.turn===room.seat;
 function controls(){
- $('answer').readOnly=busy&&ownTurn();$('answer').disabled=!ownTurn();$('submit').disabled=!ownTurn()||busy||!$('answer').value.trim();
+ $('answer').disabled=!ownTurn();$('submit').disabled=!ownTurn()||busy||!$('answer').value.trim();
  $('start').disabled=busy||room?.players.length<2;$('rematch').disabled=busy;
 }
 function drawRing(){

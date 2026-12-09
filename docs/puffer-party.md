@@ -15,3 +15,5 @@ The preview build also attempts a full isolated browser acceptance run after uni
 Vercel's build image lacks libnspr4 for the regular Playwright browser. The branch verification build uses a pinned serverless Chromium installed only under /tmp; the normal local browser command remains unchanged.
 
 Mobile viewport handling is shared by all game modes. Height-only changes retain the ocean canvas backing buffer, and compact typing controls use the visual viewport. Touch users tap to focus rather than receiving forced keyboard focus. Puffer Party puts the question and answer together ahead of the arena on touch screens.
+
+The isolated browser gate now exercises iPad portrait, iPad landscape and phone-sized visual viewport changes while typing, including the ocean backing-store dimensions, canvas pixels, preserved focus/draft, and the visible question/answer positions. This is Chromium viewport emulation, not native iPadOS Safari.

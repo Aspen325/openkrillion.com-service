@@ -257,3 +257,6 @@ body.keyboard-open .guide-toggle{display:none}
 @media(pointer:coarse){#game .input-wrap input,#mp-lobby input,.party-page input{font-size: max(16px,1.05rem);touch-action:manipulation}#game button,#game .menu-btn{touch-action:manipulation}#game .square{min-width:44px;min-height:44px}}
 @media (min-width:700px) and (max-width:1199px) and (any-pointer:coarse){#game .answer-dock{max-width:min(720px,calc(100% - 48px))}#game .prompt-card{left:0;right:0;margin:auto;width:min(600px,calc(100% - 100px))}#game .input-wrap input,#game #submit-btn{height:58px}}
 @media (min-width:700px) and (max-width:1199px) and (any-pointer:coarse){body:is(.keyboard-open,.compact-viewport) #game .prompt-card{width:auto}body:is(.keyboard-open,.compact-viewport) #game .input-wrap input,body:is(.keyboard-open,.compact-viewport) #game #submit-btn{height:48px}}
+
+/* Reserve a clear corner for the menu in compact mode. */
+body:is(.keyboard-open,.compact-viewport) #game .hud{padding-left:54px;padding-right:8px}
