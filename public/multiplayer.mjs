@@ -1,7 +1,7 @@
 import {TIERS,ROUND_MS,PREVIEW_MS} from './rules.mjs';
 import {Ocean} from './ocean.mjs';
 import {Sound} from './sound.mjs';
-import {DROP_MS,easeInOut,easeOut,iconFor,tierImage} from './presentation.mjs';
+import {DROP_MS,chipMotion,easeInOut,easeOut,iconFor,tierImage} from './presentation.mjs';
 const $=id=>document.getElementById(id);
 const scene=new Ocean($('ocean'),$('mascot')),sound=new Sound();
 let room=null,busy=false,polling=false,offset=0,pollTimer=null,epoch=0,locked=false,confirmation=null,roundKey='',view='',revealed='',dropFrame=0,boardKey='',lastTick=-1;
@@ -64,9 +64,9 @@ function playReveal(){
  if(!result.tier)$('game').classList.add('shake');
  const frame=t=>{
   if(epoch!==version||revealed!==key||room.phase!=='intermission')return;
-  const p=Math.min(1,(t-began)/duration),e=easeInOut(p);scene.drop(old*10,result,p);
-  const sway=scene.reduced?0:Math.sin(Math.PI*p)*(result.tier==='plankton'?24*Math.sin(p*7):result.tier==='tooclever'?5*Math.sin(p*36):Math.sin(p*14)*(result.tier==='krillion'?16:10));
-  scene.chipX=scene.layout().center+sway;scene.chipY=scene.layout().height/2-60;fall.style.transform='translate3d('+sway+'px,0,0) translate(-50%,-50%) rotate('+sway*.25+'deg)';fall.style.top=scene.chipY+'px';
+  const p=Math.min(1,(t-began)/duration),e=chipMotion(result.tier,p,scene.reduced).progress;scene.drop(old*10,result,p);
+  const {sway,tilt}=chipMotion(result.tier,p,scene.reduced);
+  scene.chipX=scene.layout().center+sway;scene.chipY=scene.layout().height/2-60;fall.style.transform='translate3d('+sway+'px,0,0) translate(-50%,-50%) rotate('+tilt+'deg)';fall.style.top=scene.chipY+'px';
   const travelled=90+(result.score*10-90)*e;Array.from(ladder.children).forEach((line,i)=>{if(travelled>=Number(line.dataset.score)*10-4&&!line.classList.contains('active')){line.classList.add('active');if(i>lastPassed){sound.event('tier');lastPassed=i}}});
   setHud(old+result.score*e);
   if(p<1){dropFrame=requestAnimationFrame(frame);return}

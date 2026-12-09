@@ -212,3 +212,18 @@ body[data-phase="done"] .mascot{z-index:15}
 .falling-answer{left:calc(50% - 24px);will-change:transform;box-shadow:0 0 0 2px color-mix(in srgb,var(--chip-color) 50%,transparent),0 0 18px color-mix(in srgb,var(--chip-color) 25%,transparent)}
 #resume-btn{width:100%;padding:9px;color:var(--cyan)}
 body.low-power .hero-word>span,body.low-power .land-icon{animation:none}
+
+/* In-game panels use stepped pixel corners like the underwater world. */
+:root{--pixel-panel:polygon(0 12px,4px 12px,4px 6px,10px 6px,10px 0,calc(100% - 10px) 0,calc(100% - 10px) 6px,calc(100% - 4px) 6px,calc(100% - 4px) 12px,100% 12px,100% calc(100% - 12px),calc(100% - 4px) calc(100% - 12px),calc(100% - 4px) calc(100% - 6px),calc(100% - 10px) calc(100% - 6px),calc(100% - 10px) 100%,10px 100%,10px calc(100% - 6px),4px calc(100% - 6px),4px calc(100% - 12px),0 calc(100% - 12px))}
+.prompt-card,.hud-pod,.preview-label{clip-path:var(--pixel-panel);border-radius:0;background:#0c1829ed;box-shadow:inset 0 2px #a7d3e814,inset 0 -3px #02071080}
+.prompt-card h2{text-shadow:2px 2px #02071080}
+.prompt-card .eyebrow{color:var(--pink)}
+.prompt-card,.landing,.tier-line,.mascot{will-change:transform,translate}
+.land-icon{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--tier) 45%,transparent))}
+.landing .eyebrow{text-shadow:0 2px #020710,0 0 12px color-mix(in srgb,var(--tier) 35%,transparent)}
+.falling-answer{text-shadow:0 2px #020710;transition:opacity .15s;backface-visibility:hidden}
+.tier-line.active{box-shadow:0 0 8px color-mix(in srgb,var(--line-color) 35%,transparent)}
+#answer-form button{transition:background-color .15s,filter .15s}
+#submit-btn:not(:disabled):hover{filter:brightness(1.12)}
+#submit-btn:not(:disabled):active{transform:translateY(2px)}
+@media(prefers-reduced-motion:reduce){.prompt-card,.landing,.tier-line,.mascot{will-change:auto}}

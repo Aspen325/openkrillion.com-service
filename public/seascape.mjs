@@ -31,12 +31,12 @@ function trench(c){const g=c.createLinearGradient(0,0,0,688);g.addColorStop(0,'#
 }
 export class Seascape{
  constructor(){this.layers=[top,mid,trench].map(paint=>{const canvas=document.createElement('canvas');canvas.width=384;canvas.height=688;paint(canvas.getContext('2d'));return canvas});this.trenchMirror=document.createElement('canvas');this.trenchMirror.width=384;this.trenchMirror.height=688;const c=this.trenchMirror.getContext('2d');c.translate(0,688);c.scale(1,-1);c.drawImage(this.layers[2],0,0)}
- draw(ctx,w,h,worldY){for(const [index,start,end,alpha]of[[0,40,470,.45],[1,480,2620,.5],[2,2950,7060,.55]]){
-  const topY=worldY(start),bottom=worldY(end);if(topY>h||bottom<0)continue;const scale=w/384,tileH=688*scale;
+ draw(ctx,w,h,worldY){for(const [index,start,end,alpha]of[[0,40,470,.64],[1,480,2620,.62],[2,2950,7060,.7]]){
+  const topY=worldY(start),bottom=worldY(end);if(topY>h||bottom<0)continue;const scale=w/384,tileH=index===0?bottom-top:Math.min(1200,688*scale),sourceScale=tileH/688;
   ctx.save();
   for(let y=Math.max(0,topY);y<Math.min(h,bottom);){
-   const sourceY=((y-topY)%tileH+tileH)%tileH,strip=Math.min(8,h-y,bottom-y,tileH-sourceY),fade=Math.max(0,Math.min(1,(y+strip/2-topY)/150,(bottom-y-strip/2)/150));
-   const mirrored=index===2&&Math.floor((y-topY)/tileH)%2===1;ctx.globalAlpha=alpha*fade;ctx.drawImage(mirrored?this.trenchMirror:this.layers[index],0,sourceY/scale,384,strip/scale,0,y,w,strip+.5);y+=strip;
+   const sourceY=((y-topY)%tileH+tileH)%tileH,strip=Math.min(32,h-y,bottom-y,tileH-sourceY),fade=Math.max(0,Math.min(1,(y+strip/2-topY)/150,(bottom-y-strip/2)/150));
+   const mirrored=index===2&&Math.floor((y-topY)/tileH)%2===1;ctx.globalAlpha=alpha*fade;ctx.drawImage(mirrored?this.trenchMirror:this.layers[index],0,sourceY/sourceScale,384,strip/sourceScale,0,y,w,strip+.5);y+=strip;
   }
   ctx.restore();
  }}

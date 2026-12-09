@@ -17,3 +17,12 @@ export function distributionChart(dist, score, population) {
   const index=Math.min(points.length-1,Math.max(0,Math.round(score/700*(points.length-1)))), y=points[index][1];
   return `<svg viewBox="0 0 560 174" role="img" aria-label="${population?`Score distribution from ${population} OpenKrillion daily divers`:'Your score on a zero to 700 axis; population comparison is not available'}"><path d="${path} L560,140 L0,140 Z" fill="#4de3ff25"/><path d="${path}" fill="none" stroke="#4de3ff" stroke-width="2.4"/><path d="M0 140H560" stroke="#7d93b855"/>${Array.from({length:8},(_,i)=>`<path d="M${i*80} 140v6" stroke="#7d93b855"/><text x="${i*80}" y="161" text-anchor="middle" fill="#7d93b8" font-size="12">${i*100}</text>`).join('')}<path d="M${x} 140V${y}" stroke="#ff5d8f" stroke-width="2"/><circle cx="${x}" cy="${y}" r="4" fill="#ff5d8f"/><text x="${Math.max(12,Math.min(548,x))}" y="173" text-anchor="middle" fill="#ff5d8f" font-size="12" letter-spacing="2">YOU</text></svg>`;
 }
+
+// Continuous acceleration at both ends avoids a visible gear-change mid-dive.
+export const diveEase = t => { t = Math.max(0, Math.min(1, t)); return t*t*t*(t*(t*6-15)+10); };
+export function chipMotion(tier, progress, reduced = false) {
+  const p = Math.max(0, Math.min(1, progress));
+  const envelope = Math.sin(Math.PI*p) ** 2;
+  const sway = reduced ? 0 : envelope * (tier === 'plankton' ? 24*Math.sin(p*7) : tier === 'tooclever' ? 5*Math.sin(p*36) : Math.sin(p*14)*(tier === 'krillion' ? 16 : 10));
+  return { sway, tilt: sway * .18, progress: diveEase(p) };
+}
