@@ -48,3 +48,29 @@ body.party-page{background:radial-gradient(ellipse at 50% 0,#22506e,#0a2139 38%,
 .party-page select{width:100%;min-height:42px;background:#071325;color:var(--foam);border:1px solid #456982;padding:7px;font:inherit}.party-mode{border-top:1px dashed #395473;margin-top:16px;padding-top:12px}.party-mode h3{color:var(--cyan);font-size:20px}.party-public-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #39547355}.party-public-row span{overflow-wrap:anywhere}.party-public-row button,#refresh-rooms{font-size:15px;min-height:32px;padding:4px 8px}#public-rooms{font-size:17px;color:var(--muted)}
 
 #rated{margin-top:0;background:#142844;border-color:#9d7bff;color:#e8dfff}#rating-results{font-size:18px;color:var(--gold)}
+
+/* Pixel-ocean presentation: illuminated passing path and burst. */
+.party-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px}.party-settings label{font-size:16px;line-height:1.2}.party-settings input{margin-top:5px}
+.party-arena{isolation:isolate;min-height:clamp(390px,57vh,540px);background:radial-gradient(ellipse at 50% 42%,#194663 0%,#102c45 40%,#071729 80%);border:2px solid #34516a;box-shadow:inset 0 0 50px #030910}
+.party-arena:before{content:'';position:absolute;inset:15% 13%;border:1px dashed #4de3ff44;border-radius:50%;box-shadow:0 0 28px #4de3ff0b;pointer-events:none}
+.party-arena:after{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1;background:repeating-linear-gradient(0deg,#02091635 0 1px,transparent 1px 4px)}
+.party-bubbles{position:absolute;inset:0;pointer-events:none;opacity:.4;background-image:radial-gradient(circle,#9bdcea 1px,transparent 2px),radial-gradient(circle,#66b4d0 1px,transparent 2px);background-size:69px 97px,113px 143px;animation:party-drift 15s linear infinite}
+@keyframes party-drift{to{background-position:23px -97px,-14px -143px}}
+.party-seat{padding:5px 3px;background:#071729ca;box-shadow:0 2px #040a12;outline:1px solid #28495f;z-index:2}
+.party-seat.active{outline:2px solid var(--cyan);box-shadow:0 0 20px #4de3ff55;background:#12344a;filter:none}
+.party-seat.active:before{content:'▼';color:var(--cyan);position:absolute;left:50%;top:-21px;transform:translateX(-50%);animation:party-pointer .7s alternate infinite}
+@keyframes party-pointer{to{translate:0 -4px}}
+.party-seat.out{opacity:.3;filter:grayscale(1)}
+.party-seat img{animation:party-swim 2.5s ease-in-out infinite}
+@keyframes party-swim{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-4px) rotate(4deg)}}
+.party-fish{z-index:3;transition:left .4s cubic-bezier(.18,.85,.25,1),top .4s cubic-bezier(.18,.85,.25,1)}
+.party-fish img{animation-duration:var(--pulse,.75s);filter:drop-shadow(0 0 12px #ffd166aa)}
+.party-pop-burst{position:absolute;inset:-24px;border:3px solid transparent;border-radius:50%;opacity:0}
+.party-fish.pop .party-pop-burst{animation:party-burst .75s ease-out both}
+@keyframes party-burst{0%{opacity:1;transform:scale(.3);border-color:#ffe3a3;box-shadow:0 0 26px #ff8055}100%{opacity:0;transform:scale(2.1);border-color:#ff5d8f}}
+.party-event{animation:party-event .4s ease-out}@keyframes party-event{from{opacity:.2;transform:translateY(8px) scale(.95)}to{opacity:1;transform:none}}
+body[data-party-phase="playing"] .party-title img,body[data-party-phase="pop"] .party-title img{display:none}
+body[data-party-phase="playing"] .party-title h1,body[data-party-phase="pop"] .party-title h1{font-size:clamp(32px,6vw,52px)}
+#ring[data-count="12"] .party-seat,#ring[data-count="16"] .party-seat{width:75px;font-size:13px;padding:2px}#ring[data-count="12"] .party-seat img,#ring[data-count="16"] .party-seat img{width:24px;height:24px}
+@media(max-width:600px){.party-arena{min-height:350px}.party-seat{width:64px;padding:2px;font-size:12px}.party-seat img{width:24px;height:24px}.party-seat.active:before{top:-14px}.party-fish img{width:48px;height:48px}.party-used{max-height:100px}#ring[data-count="12"] .party-seat,#ring[data-count="16"] .party-seat{width:46px;font-size:11px}#ring[data-count="12"] .party-seat img,#ring[data-count="16"] .party-seat img{width:16px;height:16px}}
+@media(prefers-reduced-motion:reduce){.party-page *{animation:none!important;transition:none!important}.party-fish.pop img{opacity:.2}}

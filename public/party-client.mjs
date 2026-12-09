@@ -1,8 +1,10 @@
 import {TIERS} from './rules.mjs';
 import {Sound} from './sound.mjs';
 const $=id=>document.getElementById(id),sound=new Sound();
+const buddies=new Set(['krill','krill-gold','schooler','rare','deepcut','evil']);
+const buddySrc=p=>'/assets/'+(buddies.has(p.buddy)?p.buddy:'krill')+'.svg';
 let room=null,busy=false,polling=false,timer=null,lastVersion=-1,turnKey=null,confirmation=null,ringKey='',usedKey='';
-try{$('name').value=localStorage.getItem('ok:mp-name')||'';sound.mute(!!JSON.parse(localStorage.getItem('ok:settings')||'{}').muted)}catch{}
+try{$('name').value=localStorage.getItem('ok:mp-name')||'';const settings=JSON.parse(localStorage.getItem('ok:settings')||'{}');sound.mute(!!settings.muted);$('buddy').value=settings.buddy||'krill';if(!$('buddy').value)$('buddy').value='krill'}catch{}
 $('code').value=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,8);
 const error=message=>$('error').textContent=message||'';
 async function api(action,data){
@@ -15,14 +17,14 @@ function controls(){
  $('start').disabled=busy||room?.players.length<2;$('rematch').disabled=busy;
 }
 function drawRing(){
- const key=JSON.stringify([room.players,room.turn,room.phase]);if(key===ringKey)return;ringKey=key;
+ $('ring').dataset.count=room.players.length;const key=JSON.stringify([room.players,room.turn,room.phase]);if(key===ringKey)return;ringKey=key;
  const n=room.players.length;
  $('ring').replaceChildren(...room.players.map((p,i)=>{
-  const angle=-Math.PI/2+i*2*Math.PI/n,x=50+36*Math.cos(angle),y=50+34*Math.sin(angle);
+  const angle=-Math.PI/2+i*2*Math.PI/n,x=50+37*Math.cos(angle),y=50+35*Math.sin(angle);
   const seat=document.createElement('div');seat.className='party-seat'+(p.hearts===0?' out':'')+(room.phase==='playing'&&i===room.turn?' active':'');seat.style.left=x+'%';seat.style.top=y+'%';
-  const img=document.createElement('img');img.src='/assets/krill.svg';img.alt='';
+  const img=document.createElement('img');img.src=buddySrc(p);img.alt='';
   const name=document.createElement('strong');name.textContent=p.name+(p.me?' (you)':'')+(room.rated?' · '+p.rating:'');
-  const hearts=document.createElement('div');hearts.className='party-hearts';hearts.textContent='♥'.repeat(p.hearts)+'♡'.repeat(Math.max(0,room.maxHearts-p.hearts));hearts.setAttribute('aria-label',p.hearts+' hearts');
+  const hearts=document.createElement('div');hearts.className='party-hearts';hearts.textContent=room.maxHearts>5?'♥ '+p.hearts+'/'+room.maxHearts:'♥'.repeat(p.hearts)+'♡'.repeat(Math.max(0,room.maxHearts-p.hearts));hearts.setAttribute('aria-label',p.hearts+' hearts');
   const meter=document.createElement('div');meter.className='party-meter';const fill=document.createElement('i');fill.style.width=(p.meter/room.heartsTarget*100)+'%';meter.title=p.meter+' / '+room.heartsTarget+' extra-heart points';meter.append(fill);seat.append(img,name,hearts,meter);return seat;
  }));
  const a=-Math.PI/2+room.turn*2*Math.PI/n;
@@ -32,17 +34,18 @@ function show(next){
  if(room&&room.code===next.code&&next.version<lastVersion)return;
  const prior=room,changed=next.version!==lastVersion;room=next;lastVersion=next.version;
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
- $('lobby').hidden=room.phase!=='lobby';$('match').hidden=room.phase==='lobby';
+ document.body.dataset.partyPhase=room.phase;$('lobby').hidden=room.phase!=='lobby';$('match').hidden=room.phase==='lobby';
+ const rule=room.rules;$('room-rules').textContent=rule?rule.startHearts+' starting hearts · '+rule.maxHearts+' cap · '+rule.heartPoints+' pts per heart · '+rule.minFuse/1000+'–'+rule.maxFuse/1000+'s fuse · '+rule.passFloor/1000+'s pass floor':'';
  $('start').hidden=!room.host||room.quick;$('copy').hidden=room.rated;$('lobby-note').textContent=room.quick?(room.rated?'Rated · ':'Quick Play · ')+room.players.length+' / '+room.capacity+' divers · starts automatically when full.':(room.visibility==='public'?'Public room · ':'Private room · ')+'Host can start with two or more players ('+room.players.length+'/'+room.capacity+').';$('lobby-members').replaceChildren(...room.players.map(p=>{const el=document.createElement('span');el.textContent=p.name+(p.host?' · host':'')+(p.me?' (you)':'');return el}));
  if(room.phase!=='lobby'){
   const key=room.code+':'+room.turnId;if(key!==turnKey){turnKey=key;confirmation=null;$('answer').value='';$('submit').textContent='PASS →';$('note').textContent='';if(ownTurn()&&matchMedia('(pointer:fine)').matches)requestAnimationFrame(()=>$('answer').focus({preventScroll:true}))}
   $('category').textContent='CATEGORY '+(room.category+1);$('prompt').textContent=room.prompt;
   $('turn-status').textContent=room.phase==='finished'?'MATCH COMPLETE':room.phase==='pop'?'POP!':ownTurn()?'YOUR TURN — PASS IT!':room.players[room.turn].name+' has the puffer';
-  drawRing();$('fish').style.setProperty('--inflate',String(1+room.tension*.4));$('fish').classList.toggle('pop',room.phase==='pop'||room.phase==='finished');
+  drawRing();$('fish').style.setProperty('--inflate',String(1+room.tension*.6));$('fish').style.setProperty('--pulse',String(Math.max(.23,1-room.tension*.7))+'s');$('fish').classList.toggle('pop',room.phase==='pop'||room.phase==='finished');
   $('fish-label').textContent=room.phase==='playing'?(ownTurn()?'QUICK!':'PASS THE PUFFER'):'POP!';
   const u=JSON.stringify([room.category,room.used]);if(u!==usedKey){usedKey=u;$('used-count').textContent=room.used.length;$('used').replaceChildren(...[...room.used].reverse().map(a=>{const li=document.createElement('li');li.style.color=TIERS[a.tier]?.color;li.textContent=a.answer+' · '+a.score;return li}))}
   const l=room.last;$('last').textContent=l?.type==='pass'?l.name+' · '+l.answer+' · +'+l.score+(l.extra?' · EXTRA HEART!':''):l?.type==='pop'?l.name+' lost a heart!':'';
-  if(prior&&changed&&room.turnId!==prior.turnId&&l){sound.event(l.type==='pop'?'miss':l.tier||'submit')}
+  if(prior&&changed&&room.turnId!==prior.turnId&&l){sound.event(l.type==='pop'?'miss':l.tier||'submit');$('last').classList.remove('party-event');void $('last').offsetWidth;$('last').classList.add('party-event');if(l.type==='pass')$('last').style.color=TIERS[l.tier]?.color||'#ffd166';else $('last').style.color='#ff5d8f';}
   $('answer-form').hidden=room.phase==='finished';$('end').hidden=room.phase!=='finished';$('rematch').hidden=!room.host||room.rated;$('copy').hidden=room.rated;
   if(room.phase==='finished'){
    $('winner').textContent=room.players[room.winner]?.name+' WINS!';
@@ -59,7 +62,7 @@ async function poll(){
 async function enter(action){
  if(busy)return;busy=true;error('');$('create').disabled=$('join').disabled=$('quick').disabled=$('rated').disabled=true;void sound.init();
  const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
- try{show(await api(action,{name,code,visibility:$('visibility').value,capacity:Number(['quick','rated'].includes(action)?$('quick-size').value:$('capacity').value)}));try{localStorage.setItem('ok:mp-name',name)}catch{}clearInterval(timer);timer=setInterval(poll,850)}
+ try{show(await api(action,{name,code,visibility:$('visibility').value,capacity:Number(['quick','rated'].includes(action)?$('quick-size').value:$('capacity').value),buddy:$('buddy').value,...(action==='create'?{rules:{startHearts:Number($('start-hearts').value),maxHearts:Number($('max-hearts').value),heartPoints:Number($('heart-points').value),minFuse:Number($('min-fuse').value)*1000,maxFuse:Number($('max-fuse').value)*1000,passFloor:Number($('pass-floor').value)*1000}}:{})}));try{localStorage.setItem('ok:mp-name',name)}catch{}clearInterval(timer);timer=setInterval(poll,850)}
  catch(e){error(e.message)}finally{busy=false;$('create').disabled=$('join').disabled=$('quick').disabled=$('rated').disabled=false;controls()}
 }
 $('create').onclick=()=>enter('create');$('join').onclick=()=>enter('join');$('quick').onclick=()=>enter('quick');$('rated').onclick=()=>enter('rated');
