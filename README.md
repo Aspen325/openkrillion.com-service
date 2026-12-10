@@ -1,17 +1,60 @@
-# OpenKrillion 🦐
+# OpenKrillion
 
-An independent, open-source daily rare-answer trivia game. Play at **[openkrillion.com](https://openkrillion.com)**.
+**[Play OpenKrillion](https://openkrillion-brown.vercel.app)** · [Report a bug](https://github.com/Aspen325/openkrillion.com-service/issues) · [MIT License](LICENSE)
 
-Seven prompts, 25 seconds each. Familiar answers float; rare answers descend. This release includes the home scene, all seven rounds, answer correction and rejection, six rarity tiers, animated descent, synthesized audio, surfacing, results, answer review, sharing, practice, settings, dive buddies, and a browser logbook.
+An independent, open-source rare-answer trivia game. Name an answer that fits each prompt: the rarer your answer, the deeper you dive.
 
-**Source:** [openkrillion.com-service](https://github.com/VulcanEon/openkrillion.com-service). Application code and original procedural assets are MIT licensed. This project is independent of, and not affiliated with, [krillion.io](https://krillion.io). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the separate treatment of reference data, fonts, and provider icons.
+Seven prompts. Three seconds to preview each question, 25 seconds to answer. Six rarity tiers, up to 700 points and a maximum depth of 7,000 metres. Free to play, with no account or subscription required.
+
+## Game modes
+
+| Mode | How it works |
+| --- | --- |
+| [Daily Dive](https://openkrillion-brown.vercel.app/) | One shared seven-question challenge per day, rotating through historical editions at midnight New York time. Compare your daily results, build a streak and share your score. |
+| [Random Dive](https://openkrillion-brown.vercel.app/?edition=random) | Unlimited practice with random historical editions. Choose a specific available edition from the historical picker, or let the game choose. After completing the daily dive, the home screen switches to random practice. |
+| [Simultaneous Multiplayer](https://openkrillion-brown.vercel.app/multiplayer.html) | Private rooms for 2–12 players. Everyone answers the same randomly selected puzzle at the same time. Rounds end early when everyone has submitted; answers and scores are revealed together, with a synchronized depth leaderboard. |
+| [Puffer Party](https://openkrillion-brown.vercel.app/party.html) | Turn-based multiplayer with a shared hidden fuse. Give a valid, unused answer and pass the puffer before it pops. Lose hearts when it pops on you; rare answers can earn extra hearts. Be the last diver standing. |
+
+Practice and multiplayer do not count toward daily statistics.
+
+### Puffer Party
+
+- Public and invite-only rooms, with customizable hosted games for up to 16 players.
+- Casual Quick Play with 2-, 3-, 6- or 10-player tables, plus rated matchmaking.
+- Default rules: two starting hearts, a hidden 10–30 second fuse, an eight-second minimum after a pass, an extra heart for every 600 rarity points and a maximum of five hearts.
+- Hosts can change room visibility, seat count, heart settings and fuse rules before starting.
+- Rated matchmaking uses a separate browser-based Elo rating, starting at 1000. Its formulas are independent of the original game.
+- In-room chat, automatic reconnect on refresh, rematches, consensual casual auto-rematches and fresh historical decks.
+- Animated pixel-art seabed, puffer, divers, heart meters and final placement board.
+
+See [Puffer Party documentation](docs/puffer-party.md) for technical details and validation. Bots are not implemented.
+
+## Features
+
+- Animated ocean descent, multiple depth zones, procedural pixel art and synthesized sound effects.
+- Score and depth reports, answer review with search/pagination for archived puzzles, shareable results and a browser-local logbook.
+- Dive buddies, unlockable companions and a hidden Easter egg.
+- Server-side answer validation, normalization, supported aliases and spelling confirmation for non-archive puzzles. Historical puzzles use exact normalized matching rather than fuzzy suggestions.
+- Daily and practice progress, pause/resume for solo dives and a shared mode navigation interface.
+- Responsive desktop, phone and tablet layouts, including iPad landscape keyboard handling and canvas stabilization while typing.
+- Low-power and colorblind settings, reduced-motion support, and English/Chinese help. Gameplay prompts remain in English.
+
+## Historical editions and data
+
+The indexed archive contains **137 complete daily editions** from July 16 through November 30, 2026. The incomplete July 30 edition and later popularity-derived entries are excluded. Daily rotation began December 9, 2026, advancing through the archive in chronological order and cycling when exhausted. Existing saved daily puzzles are preserved.
+
+The archive is sourced from [Microhx/krillion-answers](https://github.com/Microhx/krillion-answers) at a pinned revision. The first edition is bundled server-side; other editions load on demand with bounded caching and validation. Original archive scores are retained, subject to normalization and duplicate handling. Archive availability depends on the external data source.
+
+An independently assembled sample bank is included for local development and reference-sync fallback. The optional live reference synchronization is separate from historical rotation. No player answers are sent to the reference service.
+
+See [data notice](docs/krillion-data-notice.md), [archive configuration and authorized import](docs/authorized-archive.md) and [third-party notices](THIRD_PARTY_NOTICES.md). The operator reports having permission for the active archive; anyone deploying or redistributing a copy must independently ensure they have the necessary rights. Third-party puzzle data is not relicensed by the MIT license.
 
 ## Run locally
 
-Use Node.js 24 or newer and npm. No cloud account, API key, AI model, or production database is needed for the sample game.
+Requires Node.js 24 or newer and npm. Local sample games do not require a cloud account, API key, AI model or production database.
 
 ```sh
-git clone https://github.com/VulcanEon/openkrillion.com-service.git
+git clone https://github.com/Aspen325/openkrillion.com-service.git
 cd openkrillion.com-service
 npm ci
 npm run build
@@ -19,78 +62,114 @@ npm run db:local
 npm run dev
 ```
 
-Open `http://localhost:3051`. Wrangler runs a local Worker, SQLite-backed D1, and local R2 emulation. Their data stays in the ignored `.wrangler/` folder. The zero database identifier in `wrangler.jsonc` is deliberately a placeholder; local development works with it.
+Open **http://localhost:3051**. Wrangler runs the shared game server using local SQLite-backed D1 and R2 emulation. Local state is stored in the ignored `.wrangler/` directory. The zero database ID in `wrangler.jsonc` is a local-development placeholder.
 
-The included independent sample bank is small and visibly labeled. Production can synchronize the current reference day's publicly exposed prompts and prepared answer tiers; these snapshots and production player records are **not** distributed with this repository. No player answers are sent to the reference service. If the reference is unavailable for a new day, a labeled sample bank keeps the game playable. This dependency can be disabled with `REFERENCE_SYNC=false`.
+The default local configuration disables reference synchronization and does not enable the historical archive. To test historical modes with authorized archive access, enable `HISTORICAL_ARCHIVE=true` in the local runtime configuration.
 
-## Multiplayer
+## Deployment
 
-Open `/multiplayer.html` or select Multiplayer on the homepage. Create an eight-character private room, share the invite, and start with 2–12 players. Every player gets the same timed seven-round puzzle; scores appear as rounds finish. Multiplayer does not affect daily statistics. Rooms expire after two hours. Vercel initializes the new tables automatically; Cloudflare deployments need migration 0003. No realtime service or additional paid infrastructure is required.
+### Vercel (current hosting platform)
 
-## Architecture
+The frontend is served from Vercel's CDN; HTML and API routes run through a single Node.js function. Turso provides durable SQLite-compatible storage.
 
-```text
-Browser: canvas ocean + HTML game + Web Audio
-                 |
-                 v
-Cloudflare Worker: server timing, matching, scoring, ownership
-       |                       |
-       v                       v
- D1 / local SQLite        private R2
- puzzles, runs, answers    snapshots + public asset namespace
-```
+1. Import [this repository](https://github.com/Aspen325/openkrillion.com-service) into Vercel, using the **Other** framework preset and the repository root.
+2. Connect a Turso database through the Vercel Storage Marketplace, providing `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`. Use an isolated database for previews.
+3. Deploy using the checked-in `vercel.json`. Database tables and schema upgrades are initialized automatically.
+4. Verify `/api/health` and complete a practice dive. Check multiplayer and Puffer Party with separate browser sessions before promoting changes.
 
-The server owns the score and round deadline. The essential `ok_player` cookie is HttpOnly, SameSite=Lax, and Secure over HTTPS. Answers are hidden until the dive is completed. Daily results and practice are separate; population comparisons use this service's completed daily dives, not the original game's player statistics. A small timed-submission network grace period does not allow late manual requests to revive a round.
+| Environment variable | Purpose |
+| --- | --- |
+| `TURSO_DATABASE_URL` | Required database URL |
+| `TURSO_AUTH_TOKEN` | Required private database credential |
+| `SITE_URL` | Optional canonical HTTPS origin; defaults to the Vercel deployment origin |
+| `HISTORICAL_ARCHIVE` | Enabled by default on Vercel; set to `false` to disable new archive selection and rotation |
+| `REFERENCE_SYNC` | Enabled by default on Vercel; set to `false` to disable live reference synchronization |
+| `ADMIN_TOKEN` | Optional private credential for authenticated manual reference sync |
 
-`src/config.mjs` holds public product facts. The Worker renders `/llms.txt`, `/pricing.md`, `/models.md`, and `/llms-full.txt` from those same facts; `npm run build` also generates matching checked-in documentation snapshots. There are no AI models, paid plans, credits, subscriptions, account login, in this release; private multiplayer rooms are available.
+No Cloudflare account or R2 bucket is required for Vercel. Never commit database tokens, admin credentials or production player records.
 
-The homepage includes a native, accessible expandable guide with over 1,500 English words. Its content is delivered in the initial HTML to every visitor. English and Chinese help/AI prompts are available through `?lang=en` and `?lang=zh`; game questions and the long reference guide currently remain English. Five local brand icons open public product questions in ChatGPT, Claude, Perplexity, Google AI Mode, and Grok. Opening a provider link does not guarantee its answer or a citation.
+See [Vercel deployment guide](docs/vercel.md) for more details. The live project uses a Vercel-assigned domain.
 
-## Deploy to Vercel
+### Cloudflare (alternative)
 
-This fork supports Vercel without Cloudflare credentials. The original Cloudflare instructions remain below. See [Vercel deployment guide](docs/vercel.md) for the one-time database connection, environment settings, verification and limitations.
+The original Worker/D1/R2 deployment remains supported.
 
-## Deploy your own copy (Cloudflare)
-
-1. Run `npx wrangler login` in your own Cloudflare account.
-2. Create resources: `npx wrangler d1 create YOUR_DATABASE` and `npx wrangler r2 bucket create YOUR_BUCKET`.
-3. Copy `wrangler.jsonc` to the ignored `wrangler.production.jsonc`. Set a unique Worker name, your database ID/name, bucket name, account ID, and `SITE_URL`. Set `LOCAL_DEVELOPMENT=false`.
-4. Add your custom domain, or a zone route such as `example.com/*` when that host already has proxied DNS records. Keep a `www` redirect if used. Set `workers_dev` as desired.
-5. Update `src/config.mjs`, canonical URLs in `src/worker.mjs`, and public brand/guide copy for your own domain. The supplied code describes the deployed OpenKrillion site.
-6. Optional runtime variables: `GA4_ID`, `CLARITY_ID`, `BING_VERIFY`, `GSC_VERIFY`. The supplied production Plausible public script URL is in `src/config.mjs`; replace it with your own site's script. Analytics only load on the configured production hostname, are disabled for automated browser runs, and never receive raw answers through custom events.
-7. Apply migrations and publish:
+1. Authenticate with `npx wrangler login`.
+2. Create your own D1 database and private R2 bucket.
+3. Copy `wrangler.jsonc` to the ignored `wrangler.production.jsonc`. Configure your own Worker name, bindings, database ID, bucket name, domain and `SITE_URL`. Set `LOCAL_DEVELOPMENT=false`.
+4. Set `HISTORICAL_ARCHIVE=true` only if archive use is authorized, and configure `REFERENCE_SYNC` as needed. Update branding, canonical URL and analytics configuration for your deployment.
+5. Apply all migrations (including archive, multiplayer, Puffer Party and ratings) and deploy:
 
 ```sh
 npm run db:remote
 npm run deploy
 ```
 
-To enable reference synchronization, set `REFERENCE_SYNC=true`; the first request for a new day can synchronize and cache its validated snapshot. Optional cron entries `5 4 * * *` and `5 5 * * *` cover New York midnight in both DST seasons. The date validator prevents mixing prompts and answer lists from different days.
+For optional live reference synchronization, cron schedules `5 4 * * *` and `5 5 * * *` cover New York midnight in both DST seasons. Historical rotation takes precedence for scheduled archive dates. Manual reference sync requires an `ADMIN_TOKEN` secret and an authenticated POST to `/api/admin/sync`; scheduled historical editions cannot be overwritten that way.
 
-For an optional authenticated manual refresh, set `ADMIN_TOKEN` using `npx wrangler secret put ADMIN_TOKEN --config wrangler.production.jsonc`, then POST `/api/admin/sync` with its Bearer token. This endpoint is unavailable when the secret is unset. Never commit tokens, `.dev.vars`, production binding configuration, SQLite files, or bucket dumps.
+Keep R2 private. Only the `assets/` namespace is publicly served via `/media/assets/...`. Reference snapshots and player data must remain private.
 
-The R2 bucket remains private. Only objects under `assets/` can be served through `/media/assets/...`; puzzle snapshots are not exposed by that route. The build supplies static OG/favicon assets. If using R2 for a share image, upload `public/assets/og.png` to your bucket's `assets/og.png` key with `Content-Type: image/png`.
+## Architecture
 
-## Validation
+```text
+Browser (HTML / CSS / ES modules)
+  Canvas ocean, Web Audio, game UI
+                 |
+                 v
+Shared server (src/worker.mjs)
+  Timing, answer matching, scoring, room state
+        |                         |
+        v                         v
+Vercel function + Turso       Cloudflare Worker + D1/R2
+SQL-backed persistence       SQL and private object storage
+                 |
+                 v
+       Pinned historical archive (on demand)
+```
+
+The server owns round deadlines, scoring and multiplayer state. The essential `ok_player` cookie is HttpOnly, SameSite=Lax and Secure on HTTPS. Answers are not exposed before the applicable reveal stage; Puffer Party keeps the exact fuse server-side. Multiplayer and party rooms expire after two hours. SQL transactions and versioned state transitions protect against duplicate submissions and concurrent turn updates.
+
+### Repository layout
+
+| Path | Purpose |
+| --- | --- |
+| `public/` | Frontend, ocean rendering, animations, sound, multiplayer and party interfaces |
+| `src/` | Shared server, archive, matching, multiplayer, party rules and persistence |
+| `api/index.mjs` | Vercel serverless entry point |
+| `migrations/` | Cloudflare D1 schema migrations |
+| `scripts/` | Build, validation, browser audits and authorized archive import |
+| `tests/` | Automated unit and integration tests |
+| `docs/` | Deployment, archive, data attribution and implementation notes |
+
+## Testing and development
 
 ```sh
 npm test
 npm run build
 npm run check
-node scripts/browser-audit.mjs http://localhost:3051 output/playwright/audit
+```
+
+For browser validation, start the local server first. Install the required Chrome/Playwright browser for your environment.
+
+```sh
+npm run test:browser -- http://localhost:3051 output/playwright/audit
 npm run test:audio
 npm run test:mobile
 npm run test:art
+npm run test:party-browser -- http://localhost:3051
+npm run test:party-browser:isolated
 ```
 
-The art audit samples five depth zones and all six outcome effects on desktop and mobile. Companion SVGs are generated from original pixel geometry in `scripts/pixel-art.mjs`; scenery is drawn and cached by `public/seascape.mjs`, without downloading any reference artwork at build or runtime. The mobile flow audit runs all seven rounds at 390×844 and checks a long question at 390×480 before restoring the viewport. The audio audit renders synthesized cues through OfflineAudioContext, checks envelopes, clipping, mute and countdown timing, and writes WAV samples under ignored `output/audio/`. The visual fidelity pass and remaining differences are recorded in [docs/fidelity-audit.md](docs/fidelity-audit.md).
+The tests cover server scoring, answer matching, archive rotation, deadlines, ownership, multiplayer-related state, party rules and ratings, buddy unlocks, viewport handling and the Vercel database adapter. Browser audits cover solo game flow, responsive layouts, audio, pixel art, and multi-client Puffer Party behavior. Vercel builds run the automated tests, asset build, repository checks and isolated Puffer Party browser acceptance via `npm run verify:preview`.
 
-The unit/integration suite runs against an in-memory SQLite D1 adapter, including seven-round server scoring, duplicate protection, ownership, CSRF checks, deadline expiry, pause/resume, reference validation, DST rollover, and the documentation/SEO contract. Browser validation uses installed Google Chrome (`channel: chrome`) and covers desktop/mobile, correction/rejection, seven rounds, results/review/share, reload, Chinese AI prompts, and a short mobile viewport. Install Chrome or change the browser channel for your environment. Production browser audits use practice mode to avoid contaminating daily population statistics.
+Use isolated databases or practice mode for audits rather than live daily statistics or public matchmaking. Generated artifacts are stored under ignored `output/`. `render_game_to_text()` exposes readable game state, and `advanceTime(ms)` is available in local development for animation testing.
 
-Run artifacts are generated under ignored `output/`. `render_game_to_text()` exposes readable UI state; `advanceTime(ms)` is available only in local development for animation checks. Production timers use server deadlines.
+## Project status and credits
 
-## Project scope and fidelity
+This fork is based on [VulcanEon/openkrillion.com-service](https://github.com/VulcanEon/openkrillion.com-service). It is an independent reconstruction of [Krillion](https://krillion.io), not the official game or its original source code. The game implementation, ocean art, companions and sounds are independently implemented. Animation, art, answer matching and rating formulas may differ from the original; full visual or feature parity is not claimed.
 
-This is a working reconstruction of the classic seven-question experience, not the original source code. The ocean, boat, pixel buddies, UI, and sounds are independently implemented. Animation curves, sounds, art details, aliases, and changing reference data may differ. Archive/themed packs, original player distributions, and paid features are outside this release. A title or screenshot similarity is not a claim of pixel-perfect equivalence.
+Application code and original assets are MIT licensed; see [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for separate font, brand icon and data terms.
 
-Contributions and bug reports are welcome through this repository. Please avoid including credentials or private player data in issues.
+Contributions and bug reports are welcome. Please include the game mode, device/browser and reproduction steps when reporting an issue, and never include credentials or private player information.
+
+*README updated December 10, 2026.*
