@@ -1,0 +1,3 @@
+playwright>=1.51,<2
+# Windows may need IANA time-zone data for New York.
+tzdata>=2025.1

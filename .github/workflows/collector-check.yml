@@ -1,0 +1,32 @@
+name: Collector guest validation
+on:
+  push:
+    branches: ['collector/guest-check-20261211']
+    paths: ['.github/workflows/collector-check.yml']
+permissions:
+  contents: read
+jobs:
+  validation:
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Validate completed guest review once'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    defaults:
+      run:
+        working-directory: tools/krillion-collector
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+      - run: python -m unittest
+      - run: python test_runner_flow.py ../..
+      - name: Validate one guest dive without retaining answers
+        run: python validate_guest.py

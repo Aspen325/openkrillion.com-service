@@ -1,0 +1,17 @@
+{
+  "scope": "#answer-review",
+  "prompt": ".question",
+  "row": "tbody tr",
+  "answer": "td:nth-child(1)",
+  "score": "td:nth-child(2)",
+  "tier": "td:nth-child(3)",
+  "next": "button.next-page",
+  "scroll": null,
+  "group": null,
+  "group_score": null,
+  "group_tier": null,
+  "round_buttons": null,
+  "round_label": null,
+  "date_label": null,
+  "total": null
+}

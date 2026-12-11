@@ -1,0 +1,7 @@
+.browser-profile/
+exports/
+selectors.json
+__pycache__/
+.venv/
+review-selectors.json
+.guest-profile/
