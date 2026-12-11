@@ -6,7 +6,7 @@ class GuestTests(unittest.TestCase):
     def setup_page(self):
         page=Mock(url='https://krillion.io/')
         page.get_by_text.return_value.first.is_visible.return_value=False
-        page.get_by_text.return_value.first.inner_text.return_value='DIVE #148'
+        page.locator.return_value.inner_text.return_value='Dive # \n148'
         return page
 
     def test_no_replay(self):
@@ -24,6 +24,6 @@ class GuestTests(unittest.TestCase):
     def test_navigation(self):
         page=self.setup_page()
         advance_guest(page,148)
-        self.assertEqual([c.kwargs['name'] for c in page.get_by_role.call_args_list[1:]],['DESCEND ▼']*6+['SURFACE ▲'])
+        self.assertEqual([c.kwargs['name'].pattern for c in page.get_by_role.call_args_list[1:]],[r'^DESCEND\b']*6+[r'^SURFACE\b'])
         self.assertEqual(page.get_by_role.return_value.click.call_count,8)
         page.get_by_role.return_value.fill.assert_not_called()

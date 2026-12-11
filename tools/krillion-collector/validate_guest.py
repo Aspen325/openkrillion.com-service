@@ -21,10 +21,13 @@ def main():
         if result.returncode:
             print('Finished rounds:',len(list(output.glob('*/round-*.json'))))
             lines=(root/'private.log').read_text(errors='replace').splitlines()
+            for stage in ('edition','begin','timers'):
+                if 'stage:'+stage in lines:
+                    print('Reached:',stage)
             for step in ['advance_guest','wait_review','read','prepare','dry_run','ingest']:
                 if any(l.endswith('in '+step) for l in lines):
                     print('Failure stage:',step)
-            for reason in ['TimeoutError','ValueError','RuntimeError','net::ERR','Wrong guest edition','TargetClosedError']:
+            for reason in ['TimeoutError','ValueError','RuntimeError','net::ERR','Wrong guest edition','Missing or ambiguous visible edition','intercepts pointer events','waiting for get_by_role','waiting for get_by_text','TargetClosedError']:
                 if any(reason in l for l in lines):
                     print('Diagnostic:',reason)
             return 1

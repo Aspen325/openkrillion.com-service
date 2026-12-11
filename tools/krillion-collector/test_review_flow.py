@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 from guest import advance_guest
 from daily import read,edition
 
-PAGE="""<!DOCTYPE html><meta charset="utf-8"><body><div>DIVE #149</div><button onclick="step(1)">▼ BEGIN DESCENT ▼</button>
+PAGE="""<!DOCTYPE html><meta charset="utf-8"><body><div><span>Dive</span><div>#</div><b>149</b></div><button onclick="step(1)">▼ BEGIN DESCENT ▼</button>
 <script>
 function step(n){
   document.body.innerHTML='<div>Waiting</div>';
