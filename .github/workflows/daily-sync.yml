@@ -1,0 +1,46 @@
+name: Authorized daily sync (manual only)
+# Do not add schedule until the source reset and recurring/same-day rights are verified.
+# Approved activation: add on.schedule with cron '10 0,4,8 * * *'
+# and timezone 'America/New_York'; set environment to production for scheduled events.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Protected database environment
+        required: true
+        type: choice
+        default: daily-sync-preview
+        options:
+          - daily-sync-preview
+          - daily-sync-production
+permissions:
+  contents: read
+concurrency:
+  group: openkrillion-daily-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    environment: ${{ inputs.target || 'daily-sync-production' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          python -m pip install -r tools/krillion-collector/requirements.txt
+          python -m playwright install --with-deps chromium
+      - name: Collect and publish verified edition privately
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          OK_DAILY_RIGHTS_REFERENCE: ${{ secrets.OK_DAILY_RIGHTS_REFERENCE }}
+          OK_DAILY_SYNC_AUTHORIZED: ${{ vars.OK_DAILY_SYNC_AUTHORIZED }}
+          OK_DAILY_PUBLISH: ${{ vars.OK_DAILY_PUBLISH }}
+        run: python tools/krillion-collector/hosted_actions.py
