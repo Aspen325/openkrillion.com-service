@@ -146,7 +146,7 @@ def save(out,date,rounds,rights,displayed=False):
     if dest.exists() or meta.exists(): raise FileExistsError('Edition already exists. Use another output folder for a revised snapshot.')
     payload=''.join(json.dumps(row,ensure_ascii=False)+'\n' for rows in rounds for row in rows).encode('utf-8')
     manifest={'date':date,'collected_at':dt.datetime.now(dt.timezone.utc).isoformat(),'origin':'https://krillion.io','method':'visible completed-game review','rights_reference':rights,'round_counts':[len(r) for r in rounds],'total':sum(map(len,rounds)),'sha256':hashlib.sha256(payload).hexdigest(),'coverage':'operator-confirmed displayed counts; hidden aliases not verified'}
-    if displayed: manifest['coverage']='All seven displayed All counts matched before normalization. Hidden aliases unverified.'
+    if displayed: manifest['coverage']='Seven review lists checked before normalization. Short unpaginated lists may omit totals. Hidden aliases unverified.'
     # Exclusive file creation prevents overwriting an existing edition.
     with dest.open('xb') as f: f.write(payload)
     try:

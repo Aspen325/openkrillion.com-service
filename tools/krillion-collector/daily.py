@@ -57,6 +57,33 @@ def edition(page):
     label=page.get_by_text(re.compile(r'DIVE\s*#\s*\d+\s*COMPLETE',re.I)).first
     return int(re.search(r'#\s*(\d+)',label.inner_text(timeout=45000))[1])
 
+def review_total(panel,ul):
+    """Small lists may omit search. Never infer completeness from a page of 100 rows."""
+    search=panel.locator('input:not([type=hidden])').filter(visible=True)
+    if any(f.input_value() for f in search.all()):
+        raise ValueError('Clear the review search')
+    controls=panel.locator('button[aria-pressed]').filter(visible=True)
+    selected=[]
+    for control in controls.all():
+        if control.get_attribute('aria-pressed')=='true':
+            selected.append(control.inner_text().strip())
+    if controls.count() and (len(selected)!=1 or not re.match(r'^All\b|^All\d',selected[0],re.I)):
+        raise ValueError('Select All before collecting')
+    if selected:
+        found=re.search(r'\d[\d,]*',selected[0])
+        if found:
+            return int(found[0].replace(',',''))
+    # Only inspect the count outside the list, never numeric answer text.
+    footer=ul.evaluate("""u=>Array.from(u.parentElement.children)
+        .filter(e=>e!==u && e.checkVisibility()).map(e=>e.innerText).join(' ')""")
+    match=re.search(r'\b[\d,]+\s+of\s+([\d,]+)\s+answers?\b',footer,re.I)
+    if match:
+        return int(match[1].replace(',',''))
+    count=ul.evaluate('u=>u.children.length')
+    if 0<count<100 and not re.search(r'scroll for more|load more|show more',footer,re.I):
+        return count
+    raise ValueError('No verifiable answer total')
+
 def read(page,date,n,dive):
     if edition(page)!=dive:
         raise ValueError('Dive changed')
@@ -74,10 +101,7 @@ def read(page,date,n,dive):
     ul.wait_for(state='visible',timeout=60000)
     # Keep the rendered list handle so pagination does not rescan thousands of descendants.
     ul=ul.element_handle(timeout=15000)
-    all_button=panel.get_by_role('button',name=re.compile(r'^All\s*[\d,]+$',re.I))
-    if all_button.get_attribute('aria-pressed')!='true' or panel.get_by_role('searchbox').input_value():
-        raise ValueError('Clear the review search and select All')
-    total=int(re.sub(r'\D','',all_button.inner_text()))
+    total=review_total(panel,ul)
     print(f'Round {n}: {total} rows',flush=True)
     count=ul.evaluate('u=>u.children.length')
     while count<total:
@@ -97,7 +121,7 @@ def read(page,date,n,dive):
         if count%1000==0:
             print(f'  {count:,}/{total:,}',flush=True)
         page.wait_for_timeout(450)
-    if edition(page)!=dive or button.get_attribute('aria-expanded')!='true' or panel.get_by_role('searchbox').input_value() or all_button.get_attribute('aria-pressed')!='true':
+    if edition(page)!=dive or button.get_attribute('aria-expanded')!='true' or review_total(panel,ul)!=total:
         raise ValueError('Review changed while loading')
     print(f'Extracting {total} rows',flush=True)
     pairs=[]

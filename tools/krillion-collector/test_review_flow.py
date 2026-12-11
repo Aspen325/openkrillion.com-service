@@ -24,6 +24,11 @@ function step(n){
       let panel=document.createElement('div');
       panel.hidden=true;
       panel.innerHTML='<button aria-pressed="true">All 3</button><input type="search"><ul tabindex="0" aria-label="Answers"></ul>';
+      if(i===2)panel.querySelector('input').remove();
+      if(i===3){
+        panel.querySelector('button').remove();
+        panel.insertAdjacentHTML('beforeend','<p>2 of 3 answers</p>');
+      }
       let u=panel.querySelector('ul');
       function add(a,v){u.insertAdjacentHTML('beforeend','<li><span></span><span><span>'+a+'</span><span>Extra explanation</span></span><span>+'+v+'</span></li>')}
       add('First',100);add('Second',85);
