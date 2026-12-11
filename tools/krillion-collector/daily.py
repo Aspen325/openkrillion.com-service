@@ -55,7 +55,7 @@ def check_import(rounds):
 def edition(page):
     allowed(page)
     label=page.get_by_text(re.compile(r'DIVE\s*#\s*\d+\s*COMPLETE',re.I)).first
-    return int(re.search(r'#\s*(\d+)',label.inner_text(timeout=8000))[1])
+    return int(re.search(r'#\s*(\d+)',label.inner_text(timeout=45000))[1])
 
 def read(page,date,n,dive):
     if edition(page)!=dive:
@@ -71,22 +71,24 @@ def read(page,date,n,dive):
         button.press('Enter')
     panel=button.locator('xpath=following-sibling::*[1]')
     ul=panel.locator(LIST)
-    ul.wait_for(state='visible',timeout=20000)
+    ul.wait_for(state='visible',timeout=60000)
+    # Keep the rendered list handle so pagination does not rescan thousands of descendants.
+    ul=ul.element_handle(timeout=15000)
     all_button=panel.get_by_role('button',name=re.compile(r'^All\s*[\d,]+$',re.I))
     if all_button.get_attribute('aria-pressed')!='true' or panel.get_by_role('searchbox').input_value():
         raise ValueError('Clear the review search and select All')
     total=int(re.sub(r'\D','',all_button.inner_text()))
-    print(f'Round {n}: {prompt} ({total:,} rows)',flush=True)
+    print(f'Round {n}: {total} rows',flush=True)
     count=ul.evaluate('u=>u.children.length')
     while count<total:
         allowed(page)
-        ul.press('End')
+        ul.press('End',timeout=60000)
         try:
             ul.evaluate("""(u,prev)=>new Promise((resolve,reject)=>{
               const done=()=>{clearTimeout(timer);observer.disconnect()};
               const test=()=>{if(u.children.length>prev){done();resolve(true)}};
               const observer=new MutationObserver(test);
-              const timer=setTimeout(()=>{done();reject(Error('No additional answers loaded'))},15000);
+              const timer=setTimeout(()=>{done();reject(Error('No additional answers loaded'))},45000);
               observer.observe(u,{childList:true});test();
             })""",count)
         except Exception as exc:
@@ -97,12 +99,32 @@ def read(page,date,n,dive):
         page.wait_for_timeout(450)
     if edition(page)!=dive or button.get_attribute('aria-expanded')!='true' or panel.get_by_role('searchbox').input_value() or all_button.get_attribute('aria-pressed')!='true':
         raise ValueError('Review changed while loading')
+    print(f'Extracting {total} rows',flush=True)
     pairs=[]
     for start in range(0,total,500):
         pairs.extend(ul.evaluate(READ,[start,min(start+500,total),total]))
     if edition(page)!=dive or button.locator('p').first.text_content().strip()!=prompt:
         raise ValueError('Review changed during extraction')
     return parse_rows(date,n,prompt,pairs,total)
+
+def read_recovering(page,date,n,dive):
+    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    for attempt in range(3):
+        try:
+            return read(page,date,n,dive)
+        except (PlaywrightTimeout,RuntimeError) as exc:
+            if attempt==2 or page.is_closed():
+                raise
+            allowed(page)
+            print(f'Retrying round {n}',flush=True)
+            page.wait_for_timeout(2500)
+            if attempt==1:
+                page.reload(wait_until='domcontentloaded',timeout=60000)
+                allowed(page)
+                page.locator(BUTTON).nth(6).wait_for(state='visible',timeout=60000)
+            elif 'stopped at' in str(exc):
+                page.locator(BUTTON).nth(n-1).locator('xpath=following-sibling::*[1]').locator(LIST).press('PageUp')
+                page.wait_for_timeout(500)
 
 def expected_dive(date):
     # Guest daily observed on December 10. Stop on numbering changes.
@@ -159,6 +181,7 @@ def main():
         ctx=pw.chromium.launch_persistent_context(profile,headless=args.completed or args.guest_timers,channel=args.channel)
         try:
             page=ctx.pages[0] if ctx.pages else ctx.new_page()
+            page.set_default_timeout(60000)
             page.goto('https://krillion.io/',wait_until='domcontentloaded')
             if args.guest_timers:
                 advance_guest(page,expected_dive(date))
@@ -182,7 +205,7 @@ def main():
                         raise ValueError('Saved round mismatch')
                     rows=parse_rows(date,n,prompt,data['pairs'],data['total'])
                 else:
-                    rows=read(page,date,n,dive)
+                    rows=read_recovering(page,date,n,dive)
                     temp=file.with_suffix('.tmp')
                     temp.write_text(json.dumps(dict(prompt=rows[0]['prompt'],total=len(rows),
                         pairs=[[r['answer'],str(r['score'])] for r in rows]),ensure_ascii=False),encoding='utf8')
@@ -193,6 +216,7 @@ def main():
                     from playwright.sync_api import TimeoutError as PlaywrightTimeout
                     try:
                         b.press('Enter',timeout=60000)
+                        b.locator('xpath=following-sibling::*[1]').locator(LIST).wait_for(state='hidden',timeout=60000)
                     except PlaywrightTimeout:
                         if b.get_attribute('aria-expanded')!='false':
                             raise

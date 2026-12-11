@@ -1,6 +1,7 @@
 """One ephemeral guest validation. Only numbers and fixed diagnostics reach stdout."""
 import datetime as dt
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -21,6 +22,12 @@ def main():
         if result.returncode:
             print('Finished rounds:',len(list(output.glob('*/round-*.json'))))
             lines=(root/'private.log').read_text(errors='replace').splitlines()
+            for line in lines:
+                if re.fullmatch(r'(Round [1-7]: [0-9]+ rows|Extracting [0-9]+ rows|Retrying round [1-7])',line):
+                    print(line)
+                match=re.search(r'File ".*/(daily|guest)\.py", line ([0-9]+)',line)
+                if match:
+                    print('Location:',*match.groups())
             for stage in ('edition','begin','timers'):
                 if 'stage:'+stage in lines:
                     print('Reached:',stage)

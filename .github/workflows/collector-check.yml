@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   validation:
-    if: github.run_attempt == 1 && github.event.head_commit.message == 'Validate guest keyboard activation'
+    if: github.run_attempt == 1 && github.event.head_commit.message == 'Verify guest review recovery'
     runs-on: ubuntu-latest
     timeout-minutes: 150
     defaults:
