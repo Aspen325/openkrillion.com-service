@@ -68,7 +68,7 @@ def read(page,date,n,dive):
         raise ValueError('Unexpected round order')
     prompt=button.locator('p').first.text_content().strip()
     if button.get_attribute('aria-expanded')!='true':
-        button.click()
+        button.press('Enter')
     panel=button.locator('xpath=following-sibling::*[1]')
     ul=panel.locator(LIST)
     ul.wait_for(state='visible',timeout=20000)
@@ -192,7 +192,7 @@ def main():
                 if b.get_attribute('aria-expanded')=='true':
                     from playwright.sync_api import TimeoutError as PlaywrightTimeout
                     try:
-                        b.click(timeout=60000)
+                        b.press('Enter',timeout=60000)
                     except PlaywrightTimeout:
                         if b.get_attribute('aria-expanded')!='false':
                             raise

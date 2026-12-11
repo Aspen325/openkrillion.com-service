@@ -2,6 +2,13 @@
 import re
 from collector import allowed
 
+def activate(button):
+    # Native keyboard activation works even when the button is floating.
+    button.wait_for(state='visible',timeout=15000)
+    if not button.is_enabled():
+        raise RuntimeError('Disabled navigation button')
+    button.press('Enter',timeout=10000)
+
 def advance_guest(page,expected):
     allowed(page)
     complete=page.get_by_text(re.compile(r'DIVE\s*#\s*\d+\s*COMPLETE',re.I)).first
@@ -27,7 +34,7 @@ def advance_guest(page,expected):
         raise ValueError('Wrong guest edition, stopping before starting')
     allowed(page)
     print('stage:begin',flush=True)
-    start.click(timeout=30000)
+    activate(start)
     print('stage:timers',flush=True)
     for n in range(1,8):
         # Each prompt expires through the site's own clock. Never fast-forward it.
@@ -35,5 +42,5 @@ def advance_guest(page,expected):
         button=page.get_by_role('button',name=re.compile(r'^'+name.split()[0]+r'\b',re.I))
         button.wait_for(state='visible',timeout=90000)
         allowed(page)
-        button.click(timeout=30000)
+        activate(button)
         button.wait_for(state='hidden',timeout=10000)
