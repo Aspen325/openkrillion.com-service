@@ -1,0 +1,9 @@
+# Proposed window: confirm publisher reset before installing/enabling.
+[Unit]
+Description=Daily sync and bounded retries (New York local time)
+[Timer]
+OnCalendar=*-*-* 00,04,08:10:00 America/New_York
+Persistent=true
+Unit=openkrillion-daily.service
+[Install]
+WantedBy=timers.target

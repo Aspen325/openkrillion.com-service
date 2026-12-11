@@ -41,7 +41,21 @@ export async function syncPuzzle(env, date = etDate()) {
   remember(env,date, puzzle);
   return puzzle;
 }
+const liveKey=date=>'live:'+date;
+const liveEnabled=env=>env.DAILY_SYNC==='true';
+async function livePuzzle(env,date){
+  const row=await env.DB.prepare('SELECT content FROM puzzles WHERE date=?').bind(liveKey(date)).first();
+  if(!row)return null;
+  const p=JSON.parse(row.content);
+  if(p.date!==date||p.originalDate!==date||p.verifiedDaily!==true||!p.archiveId||p.prompts?.length!==7)throw Error('Invalid synchronized edition');
+  return p;
+}
 async function puzzleFor(env, date) {
+  if(date.startsWith('live:')){
+    const p=await livePuzzle(env,date.slice(5));
+    if(!p)throw Error('Synchronized edition unavailable');
+    return p;
+  }
   if(date.startsWith('archive:'))return historicalPuzzle(date.slice(8));
   const cache=byDatabase(caches,env.DB),pending=byDatabase(pendings,env.DB);
   if (cache.has(date)) return cache.get(date);
@@ -71,7 +85,7 @@ async function saveSample(env, puzzle) {
   if (puzzle.sample || puzzle.remoteArchive) await env.DB.prepare('INSERT OR IGNORE INTO puzzles(date,day_number,source,content) VALUES(?,?,?,?)').bind(puzzle.date, puzzle.dayNumber, puzzle.source, JSON.stringify(puzzle)).run();
 }
 function promptDTO(puzzle) {
-  return { date: puzzle.date, dayNumber: puzzle.dayNumber, sample: !!puzzle.sample, source: puzzle.source, originalDate:puzzle.originalDate||null, resetsAt: resetAt(puzzle.remoteArchive&&puzzle.date===puzzle.originalDate?etDate():puzzle.date), prompts: puzzle.prompts.map(({ id, text }) => ({ id, text })) };
+  return { date: puzzle.date, verifiedDaily:!!puzzle.verifiedDaily, dayNumber: puzzle.dayNumber, sample: !!puzzle.sample, source: puzzle.source, originalDate:puzzle.originalDate||null, resetsAt: resetAt(puzzle.remoteArchive&&puzzle.date===puzzle.originalDate?etDate():puzzle.date), prompts: puzzle.prompts.map(({ id, text }) => ({ id, text })) };
 }
 async function state(env, run) {
   const results = (await env.DB.prepare('SELECT round,raw_answer AS rawAnswer,answer,tier,score FROM answers WHERE run_id=? ORDER BY round').bind(run.id).all()).results;
@@ -112,15 +126,18 @@ async function api(request, env, url) {
     return puzzleFor(e,date);
   }});
   if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:async(e,edition)=>{
+    if(edition==='daily'&&liveEnabled(e))return livePuzzle(e,date);
     if(e.HISTORICAL_ARCHIVE!=='true')return puzzleFor(e,date);
     if(edition==='daily')return puzzleFor(e,date);
     const selected=chooseEdition('random');if(!selected)throw Error('Unknown historical edition');
     return historicalPuzzle(selected);
   },limit});
   if (request.method === 'GET' && path === '/api/today') {
-    const puzzle=await puzzleFor(env,date);
-    const run=player?await env.DB.prepare("SELECT id,completed FROM runs WHERE player=? AND date=? AND mode='daily'").bind(player,date).first():null;
-    return json({...promptDTO(puzzle),archiveAvailable:env.HISTORICAL_ARCHIVE==='true',dailyCompleted:!!run?.completed,dailyRunId:run?.completed?run.id:null});
+    const enabled=liveEnabled(env), key=enabled?liveKey(date):date;
+    const puzzle=enabled?await livePuzzle(env,date):await puzzleFor(env,date);
+    const run=player?await env.DB.prepare("SELECT id,completed FROM runs WHERE player=? AND date=? AND mode='daily'").bind(player,key).first():null;
+    const dto=puzzle?promptDTO(puzzle):{date,dayNumber:Math.floor((Date.parse(date)-Date.parse('2026-07-16'))/86400000)+1,resetsAt:resetAt(date),prompts:[],verifiedDaily:false};
+    return json({...dto,dailySync:enabled,dailyPending:enabled&&!puzzle,archiveAvailable:env.HISTORICAL_ARCHIVE==='true',dailyCompleted:!!run?.completed,dailyRunId:run?.completed?run.id:null});
   }
   if (request.method === 'GET' && path === '/api/health') return json({ ok: true, name: SITE.name, database: !!(await env.DB.prepare('SELECT 1 AS ok').first()), storage: !!env.BUCKET, storageMode: env.PLATFORM === 'vercel' ? 'database-and-cdn' : 'r2' });
   if (request.method === 'GET' && path === '/api/state') {
@@ -151,23 +168,25 @@ async function api(request, env, url) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('Invalid request.');
   if (path === '/api/start') {
     const id=player||crypto.randomUUID(),archiveEnabled=env.HISTORICAL_ARCHIVE==='true';
-    let mode=data.practice===true?'practice':'daily',runDate=date,edition=data.edition;
-    const daily=await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id,date).first();
+    const enabled=liveEnabled(env), key=enabled?liveKey(date):date;
+    let mode=data.practice===true?'practice':'daily',runDate=key,edition=data.edition;
+    const daily=await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id,key).first();
     // A repeat daily request after completion is a fresh random historical run,
     // not another ranked daily score. Old clients and stale tabs also benefit.
     if(mode==='daily'&&daily?.completed&&archiveEnabled){mode='practice';edition='random';}
     let run=mode==='daily'?daily:null;
     if(!run){
-      if(mode==='practice'&&archiveEnabled&&edition!=='daily'){
-        const todayPuzzle=await puzzleFor(env,date);
-        const selected=chooseEdition(edition||'random',[todayPuzzle.originalDate].filter(Boolean));
+      if(mode==='practice'&&archiveEnabled&&(edition!=='daily'||enabled&&!await livePuzzle(env,date))){
+        const todayPuzzle=enabled?await livePuzzle(env,date):await puzzleFor(env,date);
+        const selected=chooseEdition(edition==='daily'?'random':edition||'random',[todayPuzzle?.originalDate].filter(Boolean));
         if(!selected)return fail('Unknown historical edition.',400);
         runDate='archive:'+selected;
       }
-      const puzzle=await puzzleFor(env,runDate);if(!runDate.startsWith('archive:'))await saveSample(env,puzzle);
+      if(runDate.startsWith('live:')&&!await livePuzzle(env,date))return fail('Today’s Daily Dive is pending. Historical practice is available.',409);
+      const puzzle=await puzzleFor(env,runDate);if(!runDate.startsWith('archive:')&&!runDate.startsWith('live:'))await saveSample(env,puzzle);
       const rid=crypto.randomUUID();
       await env.DB.prepare('INSERT OR IGNORE INTO runs(id,player,date,mode,round_start,created_at) VALUES(?,?,?,?,?,?)').bind(rid,id,runDate,mode,Date.now()+PREVIEW_MS,Date.now()).run();
-      run=mode==='daily'?await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id,date).first():await ownRun(env,rid,id);
+      run=mode==='daily'?await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id,key).first():await ownRun(env,rid,id);
     }
     return json({...await state(env,run),dailyCompleted:!!daily?.completed,dailyRunId:daily?.completed?daily.id:null},200,{'Set-Cookie':`ok_player=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${url.protocol==='https:'?'; Secure':''}`});
   }
@@ -224,7 +243,7 @@ async function api(request, env, url) {
   }
   if (path === '/api/admin/sync') {
     if (!env.ADMIN_TOKEN || request.headers.get('Authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return fail('Not found.',404);
-    if(env.HISTORICAL_ARCHIVE==='true'&&dailyEdition(date))return fail('Historical rotation is active; scheduled editions are not overwritten.',409);
+    if(liveEnabled(env)||env.HISTORICAL_ARCHIVE==='true'&&dailyEdition(date))return fail('Daily editions are immutable; use the authorized importer.',409);
     const p = await syncPuzzle(env,date); return json({ date:p.date, rounds:p.prompts.length });
   }
   return fail('Unknown endpoint.',404);
@@ -256,5 +275,5 @@ export default {
       return headers(asset, asset.ok ? { 'Cache-Control': url.pathname.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : 'public, max-age=300' } : {});
     } catch (e) { console.error('Request failed:',e.message); return headers(fail('The signal is temporarily lost. Please retry.',503)); }
   },
-  async scheduled(event,env,ctx) { if(env.HISTORICAL_ARCHIVE==='true'&&dailyEdition(etDate()))return; ctx.waitUntil(syncPuzzle(env).catch(e=>console.error('Scheduled reference sync failed:',e.message))); },
+  async scheduled(event,env,ctx) { if(liveEnabled(env)||env.HISTORICAL_ARCHIVE==='true'&&dailyEdition(etDate()))return; ctx.waitUntil(syncPuzzle(env).catch(e=>console.error('Scheduled reference sync failed:',e.message))); },
 };

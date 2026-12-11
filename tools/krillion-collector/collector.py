@@ -137,7 +137,7 @@ def collect(page,cfg,date,n,prompt,expected):
     validate_round(rows,expected)
     return list(rows.values())
 
-def save(out,date,rounds,rights,displayed=False):
+def save(out,date,rounds,rights,displayed=False,dive_number=None):
     if len(rounds)!=7 or any(not rows for rows in rounds): raise ValueError('All seven rounds required')
     for n,rows in enumerate(rounds,1):
         if any(r['round']!=n or r['game_id']!=date for r in rows): raise ValueError('Mixed edition or round')
@@ -147,6 +147,7 @@ def save(out,date,rounds,rights,displayed=False):
     payload=''.join(json.dumps(row,ensure_ascii=False)+'\n' for rows in rounds for row in rows).encode('utf-8')
     manifest={'date':date,'collected_at':dt.datetime.now(dt.timezone.utc).isoformat(),'origin':'https://krillion.io','method':'visible completed-game review','rights_reference':rights,'round_counts':[len(r) for r in rounds],'total':sum(map(len,rounds)),'sha256':hashlib.sha256(payload).hexdigest(),'coverage':'operator-confirmed displayed counts; hidden aliases not verified'}
     if displayed: manifest['coverage']='Seven review lists checked before normalization. Short unpaginated lists may omit totals. Hidden aliases unverified.'
+    if dive_number is not None: manifest['dive_number']=dive_number
     # Exclusive file creation prevents overwriting an existing edition.
     with dest.open('xb') as f: f.write(payload)
     try:

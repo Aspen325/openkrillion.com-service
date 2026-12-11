@@ -5,7 +5,7 @@
 <section class="hero"><img src="/assets/krill.svg" alt="" width="72" height="72"><h1>One ocean.<br>Many divers.</h1><p>Seven shared questions. 25 seconds each. The rarest answers win.</p></section>
 <section id="entry" class="panel">
 <label for="name">Your display name</label><input id="name" maxlength="24" autocomplete="nickname" placeholder="Diver">
-<p class="hint">A random historical edition is selected for every new room.</p><p style="font-size:11px;margin:5px 0">Historical data: <a href="https://github.com/Microhx/krillion-answers" target="_blank" rel="noopener noreferrer">Microhx / Krillion reveal archive</a>.</p><button id="create">CREATE A ROOM</button><div class="separator">OR JOIN FRIENDS</div>
+<label for="mp-edition">Edition</label><select id="mp-edition"><option value="daily">Today’s Daily Dive</option><option value="random" selected>Random historical dive</option></select><p id="mp-daily-status" class="hint" aria-live="polite">Checking daily availability…</p><p style="font-size:11px;margin:5px 0">Historical data: <a href="https://github.com/Microhx/krillion-answers" target="_blank" rel="noopener noreferrer">Microhx / Krillion reveal archive</a>.</p><button id="create">CREATE A ROOM</button><div class="separator">OR JOIN FRIENDS</div>
 <label for="code">Room code</label><input id="code" maxlength="8" autocapitalize="characters" spellcheck="false" placeholder="8 characters">
 <button id="join" class="secondary">JOIN ROOM</button>
 <p class="hint">Private code rooms for 2–12 players. No account needed.</p>

@@ -27,6 +27,7 @@ export default {
       PLATFORM:'vercel', CLIENT_IP_HEADER:'x-vercel-forwarded-for',
       LOCAL_DEVELOPMENT:'false', HISTORICAL_ARCHIVE:process.env.HISTORICAL_ARCHIVE==='false'?'false':'true',
       REFERENCE_SYNC:process.env.REFERENCE_SYNC === 'false' ? 'false' : 'true',
+      DAILY_SYNC:process.env.DAILY_SYNC==='true'?'true':'false',
       ADMIN_TOKEN:process.env.ADMIN_TOKEN,
       // All public assets are deployed directly to the Vercel CDN.
       ASSETS:{ fetch:async()=>new Response('Not found',{status:404}) },

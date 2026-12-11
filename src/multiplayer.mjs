@@ -45,7 +45,7 @@ async function snapshot(db,room,player,now) {
   const revealByPlayer=new Map(revealed.map(r=>[r.player,r]));
   const ordered=[...members].sort((a,b)=>a.joined_at-b.joined_at||a.player.localeCompare(b.player));
   const slots=new Map(ordered.map((m,i)=>[m.player,i]));
-  return {revealRound,roundResults:revealRound===null?null:members.map(m=>({name:m.name,me:m.player===player,slot:slots.get(m.player),answer:revealByPlayer.get(m.player)?.answer??null,tier:revealByPlayer.get(m.player)?.tier??null,score:revealByPlayer.get(m.player)?.score??0})),code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,originalDate:stage.phase==='finished'?puzzle.originalDate||null:null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,slot:slots.get(m.player),score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
+  return {revealRound,roundResults:revealRound===null?null:members.map(m=>({name:m.name,me:m.player===player,slot:slots.get(m.player),answer:revealByPlayer.get(m.player)?.answer??null,tier:revealByPlayer.get(m.player)?.tier??null,score:revealByPlayer.get(m.player)?.score??0})),code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,verifiedDaily:!!puzzle.verifiedDaily,originalDate:stage.phase==='finished'?puzzle.originalDate||null:null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,slot:slots.get(m.player),score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
 }
 export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Date.now}){
   const db=env.DB,path=url.pathname;
@@ -67,7 +67,9 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
   const id=player||crypto.randomUUID(),name=cleanName(data.name),code=cleanCode(data.code);
   if(path==='/api/multiplayer/create'){
     if(!name)return fail('Enter a display name.');
-    const puzzle=await puzzleFor(env,'random');
+    const selection=data.edition==='daily'?'daily':'random';
+    const puzzle=await puzzleFor(env,selection);
+    if(!puzzle)return fail('Today’s Daily Dive is pending. Choose random historical practice.',409);
     const created=now();await cleanup(db,created);
     // Room-specific snapshot prevents a midnight refresh from changing questions mid-game.
     for(let attempt=0;attempt<3;attempt++){

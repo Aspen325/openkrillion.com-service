@@ -1,0 +1,16 @@
+[Unit]
+Description=Authorized OpenKrillion daily sync
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=openkrillion-sync
+Group=openkrillion-sync
+EnvironmentFile=/etc/openkrillion-sync.env
+Environment=OK_DAILY_PRIVATE_DIR=/var/lib/openkrillion-sync
+StateDirectory=openkrillion-sync
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/openkrillion-sync
+UMask=0077
+ExecStart=/opt/openkrillion-sync/.venv/bin/python /opt/openkrillion-sync/tools/krillion-collector/hosted_daily.py
+TimeoutStartSec=3h

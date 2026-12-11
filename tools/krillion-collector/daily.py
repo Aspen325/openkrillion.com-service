@@ -251,7 +251,9 @@ def main():
         report=folder/'import-issues.json'
         report.write_text(json.dumps(issues,ensure_ascii=False,indent=2),encoding='utf8')
         print('Raw normalization report:',report)
-    path=save(args.out,date,rounds,args.rights_reference,displayed=True)
+    if args.guest_timers and dt.datetime.now(ZoneInfo('America/New_York')).date().isoformat()!=date:
+        raise ValueError('Source day changed before export')
+    path=save(args.out,date,rounds,args.rights_reference,displayed=True,dive_number=dive)
     print('Raw export:',path)
     ingest(path,args.out/'archive.sqlite3')
     prepared=prepare(path)

@@ -88,7 +88,7 @@ function finalResults(){
  const title=document.createElement('h2');title.textContent='DIVE COMPLETE';
  const top=room.players[0]?.score||0,winners=room.players.filter(p=>p.score===top).map(p=>p.name),winner=document.createElement('p');winner.textContent=(winners.length===1?'Winner: ':'Tie: ')+winners.join(', ');
  const own=document.createElement('div');own.className='result-score';const score=document.createElement('strong'),depth=document.createElement('span');score.textContent=me()?.score||0;depth.textContent=(me()?.score||0)*10+'m';own.append(score,depth);
- const date=document.createElement('p');date.textContent=room.originalDate?'Historical edition: '+room.originalDate:'';
+ const date=document.createElement('p');date.textContent=room.originalDate?(room.verifiedDaily?'Daily edition: ':'Historical edition: ')+room.originalDate:'';
  results.append(header,title,winner,own,date);
  for(const [i,p] of room.players.entries()){const row=document.createElement('div'),name=document.createElement('span'),points=document.createElement('strong');row.className='mp-final-row';name.textContent=(i+1)+'. '+p.name+(p.me?' (you)':'');points.textContent=p.score+' pts';row.append(name,points);results.append(row)}
  const again=document.createElement('a');again.href='/multiplayer.html';again.className='quiet';again.textContent='BACK TO LOBBY';again.style.display='inline-block';again.style.marginTop='20px';results.append(again);setHud();
@@ -97,7 +97,7 @@ function show(next){
  const previous=room;if(previous&&previous.code===next.code&&next.serverNow<previous.serverNow)return;
  room=next;offset=room.serverNow-Date.now();
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
- $('room-note').textContent=(room.sample?'Sample question bank · ':'Random historical dive · ')+'Invite friends using the room code. Rooms expire after 2 hours.';
+ $('room-note').textContent=(room.verifiedDaily?'Today’s Daily Dive · ':room.sample?'Sample question bank · ':'Random historical dive · ')+'Invite friends using the room code. Rooms expire after 2 hours.';
  $('phase').textContent=room.phase==='lobby'?'Waiting for divers…':'Get ready to dive!';
  $('start').hidden=!room.host||room.phase!=='lobby';$('start').disabled=room.players.length<2||busy;
  const active=room.phase!=='lobby';
@@ -145,7 +145,7 @@ function beginPolling(){clearInterval(pollTimer);pollTimer=setInterval(poll,850)
 async function enter(action){
  if(busy)return;busy=true;const current=++epoch;error('');$('create').disabled=$('join').disabled=true;void sound.init();
  const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
- try{const next=await api(action,{name,code,edition:'random'});if(current!==epoch)return;try{localStorage.setItem('ok:mp-name',name)}catch{}show(next);beginPolling()}
+ try{const next=await api(action,{name,code,edition:$('mp-edition').value});if(current!==epoch)return;try{localStorage.setItem('ok:mp-name',name)}catch{}show(next);beginPolling()}
  catch(e){if(current===epoch)error(e.message)}
  finally{if(current===epoch){busy=false;$('create').disabled=$('join').disabled=false;if(room)show(room)}}
 }
@@ -170,3 +170,16 @@ $('leave').onclick=()=>{location.href='/multiplayer.html'};
 $('mute-btn').onclick=()=>{sound.mute(!sound.muted);$('mute-btn').setAttribute('aria-pressed',String(sound.muted));$('mute-btn').textContent=sound.muted?'×':'◀Ⅰ';void sound.init()};
 $('mascot').onclick=()=>{sound.event('blub');$('mascot').classList.add('poked');setTimeout(()=>$('mascot').classList.remove('poked'),900)};
 setInterval(tick,100);
+async function refreshMultiplayerDaily(){
+ if(room)return;
+ const option=$('mp-edition').querySelector('option[value="daily"]');
+ try{
+  const r=await fetch('/api/today',{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!r.ok)throw Error('Unavailable');
+  const day=await r.json();
+  option.disabled=day.dailyPending===true||day.dailySync!==true;
+  if(option.disabled&&$('mp-edition').value==='daily')$('mp-edition').value='random';
+  $('mp-daily-status').textContent=day.dailyPending?'Today’s Daily Dive is pending. Random historical rooms are available.':day.dailySync?'Today’s Daily Dive is ready.':'Random historical rooms are available.';
+ }catch{option.disabled=true;$('mp-daily-status').textContent='Daily availability could not be checked. Random historical rooms are available.';}
+}
+void refreshMultiplayerDaily();setInterval(refreshMultiplayerDaily,30000);
