@@ -74,7 +74,7 @@ let secretBuddies=false;try{secretBuddies=allBuddiesUnlocked(localStorage)}catch
 const buddyOptions=[{id:'krill',name:'The Krill',streak:0,src:'/assets/krill.svg'},{id:'schooler',name:'Schooler',streak:5,src:'/assets/schooler.svg'},{id:'rare',name:'Rare Squid',streak:14,src:'/assets/rare.svg'},{id:'deepcut',name:'Deep Cut Angler',streak:30,src:'/assets/deepcut.svg'},{id:'evil',name:'Evil Krill',streak:45,src:'/assets/evil.svg'},{id:'krill-gold',name:'Gold Krill',secret:true,src:'/assets/krill-gold.svg'}];
 applySettings();
 function updateHud(){const results=game?.results||[];currentScore=results.reduce((s,r)=>s+r.score,0);$('score').textContent=Math.round(visualScore);$('depth').textContent=Math.round(scene.depth).toLocaleString('en-US')+'m';$('round-label').textContent=game?(game.completed?'DIVE COMPLETE':`PROMPT ${Math.min(7,game.round+1)} OF 7`):'SURFACE';document.querySelectorAll('#round-dots i').forEach((dot,i)=>{const r=results.find(r=>r.round===i);dot.className=r?'done':i===(game?.round??-1)?'active':'';dot.style.setProperty('--dot-color',r?'#ffd166':'#26364b')});}
-function saveRun(atMenu=false){if(!game)return;write('ok:run',{runId:game.runId,date:game.date,mode:game.mode,atMenu});}
+function saveRun(atMenu=false){if(!game)return;write('ok:run',{runId:game.runId,date:game.date,mode:game.mode,completed:!!game.completed,atMenu});}
 function setGame(value){game=value;if(value.mode==='daily'&&value.completed&&value.date===today?.date&&(!today?.dailySync||value.verifiedDaily))markDailyComplete(value.runId);else if(value.dailyCompleted&&value.dailyRunId&&today?.date===etDate())markDailyComplete(value.dailyRunId);clockOffset=0;clockAtServer=typeof game.serverNow==='number'?game.serverNow-Date.now():0;visualScore=game.results.reduce((sum,r)=>sum+r.score,0);saveRun();updateHud();updateResume();}
 async function begin(practice=false,edition=selectedEdition()){
  if(busy)return;busy=true;const version=++flowVersion;cancelPresentation();$('start-btn').disabled=true;$('boot-error').hidden=true;
@@ -210,7 +210,7 @@ function closeGuide(){$('guide').open=false;void resumeGame();}
 function doAction(action){
  if(action==='home'){returnToMenu();return;}
  if(action==='daily'||action==='practice'){
-  returnToMenu();if(action==='daily'){const edition=today?.dailyCompleted&&today.archiveAvailable?'random':'daily';selectEdition(edition);void begin(false,edition);}else if(today?.dailyCompleted&&today.archiveAvailable){selectEdition('random');void begin(true,'random');}else void begin(true);return;
+  returnToMenu();if(action==='daily'){if(today?.dailyPending){void refreshDaily().catch(()=>{});return;}const edition=today?.dailyCompleted&&today.archiveAvailable?'random':'daily';selectEdition(edition);void begin(false,edition);}else if(today?.dailyCompleted&&today.archiveAvailable){selectEdition('random');void begin(true,'random');}else void begin(true);return;
  }
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
  if(action==='guide')openGuide();if(action==='settings')openDialog('settings-dialog');if(action==='logbook')openLogbook();
@@ -238,11 +238,11 @@ setInterval(tick,80);
  try{
   await refreshDaily();void loadHistoricalOptions();
   const saved=read('ok:run',null);
-  if(saved?.runId&&(saved.date===today.date||saved.mode==='practice')){
+  if(saved?.runId&&(saved.date===today.date||saved.mode==='practice'||saved.completed===false)){
    try{
     const response=await api('state?run='+encodeURIComponent(saved.runId));if(version!==flowVersion)return;
     setGame(response);
-    if(saved.atMenu){paused=!!game.pausedAt;saveRun(true);updateResume();return;}
+    if(saved.atMenu||saved.mode==='daily'&&saved.date!==today.date){paused=!!game.pausedAt;saveRun(true);updateResume();return;}
     await resumeDive(true);
    }catch{if(version===flowVersion)write('ok:run',null);}
   }

@@ -10,9 +10,9 @@ Seven prompts. Three seconds to preview each question, 25 seconds to answer. Six
 
 | Mode | How it works |
 | --- | --- |
-| [Daily Dive](https://openkrillion-brown.vercel.app/) | One shared seven-question challenge per day, rotating through historical editions at midnight New York time. Compare your daily results, build a streak and share your score. |
+| [Daily Dive](https://openkrillion-brown.vercel.app/) | One shared seven-question challenge per day. With [daily sync](docs/daily-sync.md) enabled, the new edition is pending from midnight Eastern until the verified review is ready. Historical practice remains available. Compare your daily results, build a streak and share your score. |
 | [Random Dive](https://openkrillion-brown.vercel.app/?edition=random) | Unlimited practice with random historical editions. Choose a specific available edition from the historical picker, or let the game choose. After completing the daily dive, the home screen switches to random practice. |
-| [Simultaneous Multiplayer](https://openkrillion-brown.vercel.app/multiplayer.html) | Private rooms for 2–12 players. Everyone answers the same randomly selected puzzle at the same time. Rounds end early when everyone has submitted; answers and scores are revealed together, with a synchronized depth leaderboard. |
+| [Simultaneous Multiplayer](https://openkrillion-brown.vercel.app/multiplayer.html) | Private rooms for 2–12 players. The host can choose the verified Daily Dive or a random historical puzzle. Everyone answers simultaneously. Rounds end early when everyone has submitted; answers and scores are revealed together, with a synchronized depth leaderboard. |
 | [Puffer Party](https://openkrillion-brown.vercel.app/party.html) | Turn-based multiplayer with a shared hidden fuse. Give a valid, unused answer and pass the puffer before it pops. Lose hearts when it pops on you; rare answers can earn extra hearts. Be the last diver standing. |
 
 Practice and multiplayer do not count toward daily statistics.
@@ -41,7 +41,7 @@ See [Puffer Party documentation](docs/puffer-party.md) for technical details and
 
 ## Historical editions and data
 
-The indexed archive contains **137 complete daily editions** from July 16 through November 30, 2026. The incomplete July 30 edition and later popularity-derived entries are excluded. Daily rotation began December 9, 2026, advancing through the archive in chronological order and cycling when exhausted. Existing saved daily puzzles are preserved.
+The indexed archive contains **137 complete daily editions** from July 16 through November 30, 2026. The incomplete July 30 edition and later popularity-derived entries are excluded. When synchronization is disabled, historical rotation applies. Rotation began December 9, 2026, advancing through the archive in chronological order and cycling when exhausted. Existing saved daily puzzles are preserved.
 
 The archive is sourced from [Microhx/krillion-answers](https://github.com/Microhx/krillion-answers) at a pinned revision. The first edition is bundled server-side; other editions load on demand with bounded caching and validation. Original archive scores are retained, subject to normalization and duplicate handling. Archive availability depends on the external data source.
 
@@ -82,6 +82,7 @@ The frontend is served from Vercel's CDN; HTML and API routes run through a sing
 | `TURSO_DATABASE_URL` | Required database URL |
 | `TURSO_AUTH_TOKEN` | Required private database credential |
 | `SITE_URL` | Optional canonical HTTPS origin; defaults to the Vercel deployment origin |
+| `DAILY_SYNC` | Set to `true` for verified same-day solo and multiplayer editions on the authorized deployment |
 | `HISTORICAL_ARCHIVE` | Enabled by default on Vercel; set to `false` to disable new archive selection and rotation |
 | `REFERENCE_SYNC` | Enabled by default on Vercel; set to `false` to disable live reference synchronization |
 | `ADMIN_TOKEN` | Optional private credential for authenticated manual reference sync |

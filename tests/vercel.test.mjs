@@ -312,3 +312,50 @@ test('room chat is member-only, bounded, and rate limited; casual ready votes st
  const next=(await call(b,'ready',{code,matchId:playing.matchId,ready:true})).body;assert.equal(next.phase,'playing');assert.notEqual(next.matchId,playing.matchId);assert.ok(next.players.every(p=>!p.nextReady));assert.equal((await call(b,'ready',{code,matchId:playing.matchId,ready:true})).status,409);
  }finally{sqlite.close()}
 });
+
+import {authenticate,sync} from '../api/daily-sync.mjs';
+import {generateKeyPair,SignJWT} from 'jose';
+import {gzipSync} from 'node:zlib';
+import {createHash} from 'node:crypto';
+import {etDate,resetAt} from '../public/rules.mjs';
+import {verifySource} from '../scripts/verify-source.mjs';
+
+test('signed publisher requires the deployed main workflow, owner, audience and repository',async()=>{
+ const {privateKey,publicKey}=await generateKeyPair('RS256');
+ const repo='Aspen325/openkrillion.com-service',ref='refs/heads/main';
+ const claims={sha:'release',ref,repository:repo,repository_id:'1487312687',repository_owner_id:'199966068',
+  event_name:'schedule',runner_environment:'github-hosted',workflow_ref:repo+'/.github/workflows/daily-sync.yml@'+ref,
+  aud:'https://openkrillion-brown.vercel.app/api/daily-sync',iss:'https://token.actions.githubusercontent.com'};
+ const token=extra=>new SignJWT({...claims,...extra}).setProtectedHeader({alg:'RS256'}).setIssuedAt().setNotBefore('0s').setExpirationTime('5m').sign(privateKey);
+ await authenticate(await token({}),'release',publicKey);
+ for(const change of [{sha:'other'},{ref:'refs/heads/dev'},{repository_id:'2'},{workflow_ref:'other'},{event_name:'pull_request'},{aud:'other'},{iss:'other'}])
+  await assert.rejects(authenticate(await token(change),'release',publicKey));
+});
+
+test('compressed review through Turso adapter checks source and resumes without another collection',async()=>{
+ const {sqlite,db}=fixture();
+ try{
+  const date=etDate(),dive=148+(Date.parse(date)-Date.parse('2026-12-10'))/86400000;
+  const rows=Array.from({length:700},(_,i)=>({mode:'daily',source:'official',game_id:date,round:1+Math.floor(i/100),prompt:'Test '+Math.floor(i/100),answer:'Item '+i,tier:'rare',score:60}));
+  const bytes=items=>Buffer.from(items.map(x=>JSON.stringify(x)).join('\n')+'\n');
+  const raw=bytes([{...rows[0],tier:'deepcut',score:85},...rows]);
+  const digest=b=>createHash('sha256').update(b).digest('hex');
+  const meta={date,dive_number:dive,origin:'https://krillion.io',method:'visible completed-game review',rights_reference:'fixture',collected_at:new Date().toISOString(),round_counts:[101,...Array(6).fill(100)],total:701,sha256:digest(raw),
+   prepared:{date,round_counts:Array(7).fill(100),total:700,raw_total:701,raw_sha256:digest(raw),sha256:digest(bytes(rows))}};
+  const data=()=>gzipSync(Buffer.concat([Buffer.from(JSON.stringify(meta)+'\n'),raw]));
+  const official={date,dayNumber:dive,resetsAt:new Date(resetAt(date)).toISOString(),prompts:Array.from({length:7},(_,i)=>({text:'Test '+i}))};
+  const check=e=>verifySource(e,official);
+  assert.equal((await sync(db,'begin',date)).status,'collect');
+  meta.total=700;await assert.rejects(sync(db,'store',date,data()));meta.total=701;
+  assert.equal((await sync(db,'store',date,data())).status,'cached');
+  assert.equal((await sync(db,'begin',date)).status,'cached');
+  for(const change of [{date:'1999-01-01'},{dayNumber:0},{resetsAt:'bad'},{prompts:[]},{prompts:Array(7).fill({text:'wrong'})}])
+   await assert.rejects(sync(db,'publish',date,null,e=>verifySource(e,{...official,...change})));
+  assert.equal(sqlite.prepare('SELECT count(*) AS n FROM puzzles').get().n,0);
+  const first=await sync(db,'publish',date,null,check);
+  assert.equal(first.normalized,700);assert.equal(first.displayed,701);
+  assert.equal((await sync(db,'publish',date,null,check)).status,'already-published');
+  assert.equal((await sync(db,'begin',date)).status,'published');
+  assert.equal(sqlite.prepare('SELECT n FROM daily_sync_attempts').get().n,1);
+ }finally{sqlite.close()}
+});

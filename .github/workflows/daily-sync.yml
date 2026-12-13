@@ -1,23 +1,16 @@
 name: Daily Dive sync
 on:
   schedule:
+    # First attempt at 00:07 Eastern. Later slots only collect if still missing.
     - cron: '7 0,4,8 * * *'
       timezone: America/New_York
-  push:
-    branches: [daily-sync/acceptance-20261213]
-    paths: [.github/workflows/daily-sync.yml]
   workflow_dispatch:
-    inputs:
-      target:
-        description: Protected database environment
-        required: true
-        type: choice
-        default: daily-sync-preview
-        options:
-          - daily-sync-preview
-          - daily-sync-production
+  push:
+    branches: [main]
+    paths: [.github/workflows/daily-sync.yml]
 permissions:
   contents: read
+  id-token: write
 concurrency:
   group: openkrillion-daily-sync
   cancel-in-progress: false
@@ -25,11 +18,10 @@ jobs:
   sync:
     if: >-
       github.repository == 'Aspen325/openkrillion.com-service' &&
-      ((github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Validate daily sync on isolated SQLite') ||
-       (github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.DAILY_SYNC_ENABLED == 'true')))
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'push' || github.event.head_commit.message == 'Enable authorized Daily Dive sync')
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    environment: ${{ github.event_name == 'push' && 'daily-sync-isolated' || inputs.target || 'daily-sync-production' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,21 +29,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
       - run: |
           python -m pip install -r tools/krillion-collector/requirements.txt
-          python -m playwright install --with-deps chromium
-      - name: Exercise a live guest export in isolated SQLite
-        if: github.event_name == 'push'
-        run: python tools/krillion-collector/validate_guest.py --isolated
+          python -m playwright install chromium
       - name: Collect and publish verified edition privately
-        if: github.event_name != 'push'
-        env:
-          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
-          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
-          OK_DAILY_RIGHTS_REFERENCE: ${{ secrets.OK_DAILY_RIGHTS_REFERENCE }}
-          OK_DAILY_SYNC_AUTHORIZED: ${{ vars.OK_DAILY_SYNC_AUTHORIZED }}
-          OK_DAILY_PUBLISH: ${{ vars.OK_DAILY_PUBLISH }}
         run: python tools/krillion-collector/hosted_actions.py
