@@ -13,10 +13,13 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 export async function readDaily(rawPath,preparedPath,date=etDate()){
  assert(rawPath.endsWith('.jsonl')&&preparedPath.endsWith('.jsonl'),'Invalid export paths');
  const [raw,prepared,rawMeta,preparedMeta]=await Promise.all([readFile(rawPath),readFile(preparedPath),readFile(manifestPath(rawPath),'utf8').then(JSON.parse),readFile(manifestPath(preparedPath),'utf8').then(JSON.parse)]);
+ return validateDaily(raw,rawMeta,preparedMeta,date,prepared);
+}
+export function validateDaily(raw,rawMeta,preparedMeta,date,prepared){
  const dive=148+Math.round((Date.parse(date)-Date.parse('2026-12-10'))/86400000);
  assert(rawMeta.date===date&&preparedMeta.date===date&&rawMeta.dive_number===dive&&rawMeta.origin==='https://krillion.io'&&rawMeta.method==='visible completed-game review'&&rawMeta.rights_reference&&etDate(Date.parse(rawMeta.collected_at))===date,'Source date or review provenance mismatch');
- assert(rawMeta.sha256===sha(raw)&&preparedMeta.raw_sha256===sha(raw)&&preparedMeta.sha256===sha(prepared),'Export checksum mismatch');
- const counts=Array(7).fill(0),prompts=Array(7).fill(null),groups=new Map();
+ assert(rawMeta.sha256===sha(raw)&&preparedMeta.raw_sha256===sha(raw),'Export checksum mismatch');
+ const counts=Array(7).fill(0),prompts=Array(7).fill(null),groups=new Map(),chosen=new Map();
  function parse(line){
   const r=JSON.parse(line),i=r.round-1,k=normalize(r.answer??'');
   assert(r.game_id===date&&r.mode==='daily'&&r.source==='official'&&Number.isInteger(i)&&i>=0&&i<7&&typeof r.prompt==='string'&&r.prompt.trim()&&r.prompt.length<=1000&&typeof r.answer==='string'&&r.answer.length<=512&&k&&k.length<=256&&Object.hasOwn(TIERS,r.tier)&&TIERS[r.tier].score===r.score,'Invalid official row');
@@ -27,9 +30,12 @@ export async function readDaily(rawPath,preparedPath,date=etDate()){
   if(prompts[r.i]===null)prompts[r.i]=r.prompt;
   assert(prompts[r.i]===r.prompt,'Conflicting prompt');
   const key=r.i+':'+r.k,old=groups.get(key);
-  if(!old||r.score<old.score)groups.set(key,r);
+  if(!old||r.score<old.score){groups.set(key,r);chosen.set(key,line)}
  }
  assert(counts.every(n=>n>0)&&same(counts,rawMeta.round_counts)&&counts.reduce((a,b)=>a+b,0)===rawMeta.total&&preparedMeta.raw_total===rawMeta.total,'Raw round count mismatch');
+ // Python prepare.py retains source serialization and first-key insertion order.
+ prepared??=Buffer.from([...chosen.values()].join('\n')+'\n');
+ assert(preparedMeta.sha256===sha(prepared),'Prepared checksum mismatch');
  const unique=Array(7).fill(0),rows=[],seen=new Set();
  for(const line of prepared.toString('utf8').split(/\r?\n/).filter(Boolean)){
   const r=parse(line),key=r.i+':'+r.k;
