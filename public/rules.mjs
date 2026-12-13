@@ -88,6 +88,26 @@ export const answerKeys = value => {
   const key = normalize(value), withoutThe = /^the\s+/i.test(String(value).trim()) ? normalize(String(value).trim().replace(/^the\s+/i, '')) : key;
   return [...new Set([key, withoutThe, ...(aliases.get(key) || aliases.get(withoutThe) || [])])];
 };
+// Suggest activity forms without relaxing edit distance for unrelated words.
+// Keep the prefix intact, including in compounds such as snowboarding.
+const activities = [
+  'jump', 'vault', 'throw', 'shoot', 'climb', 'surf', 'board', 'ski',
+  'sail', 'row', 'kayak', 'curl', 'wrestle', 'box', 'fence',
+  'lift', 'walk', 'hike', 'cycle', 'race', 'ride', 'skate', 'dive',
+  'bowl', 'fish', 'hunt', 'dance', 'train', 'kick', 'sprint', 'swing',
+].map(verb => [verb, verb.replace(/e$/, '') + 'ing']);
+activities.push(['run','running'], ['swim','swimming'], ['put','putting'],
+  ['canoe','canoeing']);
+
+export function activityKeys(input) {
+  const key = normalize(String(input).trim().replace(/^the\s+/i, ''));
+  const variants = new Set();
+  for (const [base, gerund] of activities) {
+    if (key.endsWith(base)) variants.add(key.slice(0,-base.length) + gerund);
+    if (key.endsWith(gerund)) variants.add(key.slice(0,-gerund.length) + base);
+  }
+  return variants;
+}
 export const typoAllowance = key => key.length < 4 ? 0 : key.length < 8 ? 1 : 2;
 export function distance(a, b, limit = Infinity) {
   if (Math.abs(a.length - b.length) > limit) return limit + 1;
@@ -103,7 +123,7 @@ export function distance(a, b, limit = Infinity) {
   }
   return row[b.length];
 }
-export function matchAnswer(input, answers) {
+export function matchAnswer(input, answers, activitiesForInput = activityKeys(input)) {
   const key = normalize(input);
   if (!key || key.length > 256) return null;
   const equivalents = new Set(answerKeys(input));
@@ -117,13 +137,14 @@ export function matchAnswer(input, answers) {
     let rank = Infinity, d = Infinity;
     if (canonical === key) { rank = 0; d = 0; }
     else if ([...forms].some(form => equivalents.has(form) || form === key) || answerKeys(a.answer).some(form => equivalents.has(form))) { rank = 1; d = 0; }
-    else if (bestRank >= 2 && allowance) {
+    else if (activitiesForInput.size && [...forms].some(form => activitiesForInput.has(form))) { rank = 2; d = 0; }
+    else if (bestRank >= 3 && allowance) {
       for (const form of forms) {
         // Short acronyms are exact-only, even when the input is longer.
         if (form.length < 4 || Math.abs(form.length - key.length) > allowance) continue;
         d = Math.min(d, distance(key, form, allowance));
       }
-      if (d <= allowance) rank = 2;
+      if (d <= allowance) rank = 3;
     }
     if (!Number.isFinite(rank) || rank > bestRank || (rank === bestRank && d > bestDistance)) continue;
     if (rank < bestRank || d < bestDistance) { best.clear(); bestRank = rank; bestDistance = d; }
@@ -132,7 +153,7 @@ export function matchAnswer(input, answers) {
   }
   // Group aliases by answer before checking ties. Duplicate aliases must never
   // hide an equally close, different answer farther down the list.
-  return best.size === 1 ? { ...best.values().next().value, correction: bestRank === 2 } : null;
+  return best.size === 1 ? { ...best.values().next().value, correction: bestRank >= 2 } : null;
 }
 export function shareText(day, results) {
   const score = results.reduce((s, r) => s + r.score, 0);

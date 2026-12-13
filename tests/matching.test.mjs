@@ -56,3 +56,19 @@ test('historical answer files use the same typo correction as current games', as
   assert.equal(result.correction, true);
   assert.equal(result.score, 10);
 });
+
+test('activity suggestions retain qualifiers and handle spelling changes in either direction',()=>{
+  for(const [input,answer] of [['ski jump','Ski Jumping'],['SKI-JUMP','Ski Jumping'],
+    ['high jumping','High Jump'],['figure skate','Figure Skating'],['speed skating','Speed Skate'],
+    ['swim','Swimming'],['trail run','Trail Running'],['snowboard','Snowboarding'],
+    ['pole vault','Pole Vaulting'],['the ski jump','Ski Jumping']]){
+    assert.deepEqual(matchAnswer(input,[country(answer)]),{...country(answer),correction:true});
+  }
+  assert.equal(matchAnswer('jump',[country('Ski Jumping')]),null);
+  assert.equal(matchAnswer('ski jump',[country('Long Jumping')]),null);
+  assert.equal(matchAnswer('spring',[country('Spr')]),null);
+  const options=['Ski Jumps','Ski Jumping','Ski Jump'].map(x=>country(x));
+  assert.equal(matchAnswer('ski jump',options.slice(0,2)).answer,'Ski Jumping');
+  assert.deepEqual(matchAnswer('ski jump',options),{...country('Ski Jump'),correction:false});
+  assert.equal(matchAnswer('jump',[{...country('A'),aliases:['Jumping']},{...country('B'),aliases:['Jumping']}]),null);
+});

@@ -359,3 +359,29 @@ test('compressed review through Turso adapter checks source and resumes without 
   assert.equal(sqlite.prepare('SELECT n FROM daily_sync_attempts').get().n,1);
  }finally{sqlite.close()}
 });
+
+test('verified daily suggests ski jumping and awards the stored tier in solo and multiplayer',async()=>{
+ const {sqlite,db}=fixture();
+ try{
+  const date=etDate(),edition='live:'+date+':test',env={DB:db,DAILY_SYNC:'true',LOCAL_DEVELOPMENT:'true'};
+  const puzzle={date,originalDate:date,verifiedDaily:true,archiveId:edition,dayNumber:1,source:'fixture',
+    prompts:Array.from({length:7},(_,i)=>({id:'p'+i,text:'Sport '+i,answerCount:1}))};
+  await db.prepare('INSERT INTO puzzles(date,day_number,source,content) VALUES(?,?,?,?)').bind('live:'+date,1,'fixture',JSON.stringify(puzzle)).run();
+  await db.prepare('INSERT INTO archive_answers VALUES(?,?,?,?,?,?)').bind(edition,0,'skijumping','Ski Jumping','rare',60).run();
+  const cookie='ok_player='+crypto.randomUUID();
+  const post=async(path,data)=>{
+   const r=await worker.fetch(new Request('https://example.test/api/'+path,{method:'POST',headers:{Cookie:cookie},body:JSON.stringify(data)}),env,{});
+   assert(r.ok);return r.json();
+  };
+  const {runId}=await post('start',{});
+  const guess={round:0,answer:'ski jump'};
+  assert.equal((await post('answer',{runId,...guess})).correction,'Ski Jumping');
+  const {result}=await post('answer',{runId,...guess,confirm:true});
+  assert.equal(result.score,60);assert.equal(result.answer,'Ski Jumping');
+  const {code}=await post('multiplayer/create',{edition:'daily',name:'Host'});
+  sqlite.prepare('UPDATE mp_rooms SET starts_at=? WHERE code=?').run(Date.now()-5000,code);
+  assert.equal((await post('multiplayer/answer',{code,...guess})).correction,'Ski Jumping');
+  assert.equal((await post('multiplayer/answer',{code,...guess,confirm:true})).accepted,true);
+  assert.equal(sqlite.prepare('SELECT score FROM mp_answers WHERE code=?').get(code).score,60);
+ }finally{sqlite.close()}
+});
