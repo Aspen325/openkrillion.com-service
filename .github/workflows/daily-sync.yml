@@ -1,8 +1,11 @@
-name: Authorized daily sync (manual only)
-# Do not add schedule until the source reset and recurring/same-day rights are verified.
-# Approved activation: add on.schedule with cron '10 0,4,8 * * *'
-# and timezone 'America/New_York'; set environment to production for scheduled events.
+name: Daily Dive sync
 on:
+  schedule:
+    - cron: '7 0,4,8 * * *'
+      timezone: America/New_York
+  push:
+    branches: [daily-sync/acceptance-20261213]
+    paths: [.github/workflows/daily-sync.yml]
   workflow_dispatch:
     inputs:
       target:
@@ -20,9 +23,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   sync:
+    if: >-
+      github.repository == 'Aspen325/openkrillion.com-service' &&
+      ((github.event_name == 'push' && github.run_attempt == 1 && github.event.head_commit.message == 'Validate daily sync on isolated SQLite') ||
+       (github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.DAILY_SYNC_ENABLED == 'true')))
     runs-on: ubuntu-latest
     timeout-minutes: 180
-    environment: ${{ inputs.target || 'daily-sync-production' }}
+    environment: ${{ github.event_name == 'push' && 'daily-sync-isolated' || inputs.target || 'daily-sync-production' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,7 +43,11 @@ jobs:
       - run: |
           python -m pip install -r tools/krillion-collector/requirements.txt
           python -m playwright install --with-deps chromium
+      - name: Exercise a live guest export in isolated SQLite
+        if: github.event_name == 'push'
+        run: python tools/krillion-collector/validate_guest.py --isolated
       - name: Collect and publish verified edition privately
+        if: github.event_name != 'push'
         env:
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}

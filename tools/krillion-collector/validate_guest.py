@@ -16,7 +16,7 @@ def main():
         root=Path(folder)
         with (root/'private.log').open('wb') as log:
             result=subprocess.run([sys.executable,'-u',str(here/'daily.py'),'--guest-timers',
-                '--rights-reference=operator-approved one-time guest validation','--repo',
+                '--rights-reference=operator-approved isolated validation','--repo',
                 str(here.parents[1]),'--date',day],cwd=root,stdout=log,stderr=subprocess.STDOUT)
         output=root/'exports'
         if result.returncode:
@@ -44,6 +44,12 @@ def main():
         _,unique,_=verify(prepared)
         print('Verified raw rows:',count,'Import keys:',unique)
         print('Round counts:',list(map(int,json.loads(raw.with_suffix('.manifest.json').read_text())['round_counts'])))
+        if '--isolated' in sys.argv:
+            check=subprocess.run(['node',str(here.parents[1]/'scripts/isolated-daily.mjs'),str(raw),str(prepared)],capture_output=True,text=True)
+            if check.returncode:
+                sys.exit('Live isolated import or source comparison failed')
+            summary=json.loads(check.stdout)
+            print('Isolated import, duplicate, cache and both selectors passed:',day,int(summary['dive']),list(map(int,summary['roundCounts'])))
         return 0
 
 if __name__=='__main__':

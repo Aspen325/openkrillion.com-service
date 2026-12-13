@@ -1,3 +1,4 @@
+import {checkSource} from './verify-source.mjs';
 // Permission-cleared completed-review import. No remote collection in this module.
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
@@ -82,6 +83,7 @@ async function main(){
  const [raw,prepared]=process.argv.slice(2);
  assert(process.env.OK_DAILY_PUBLISH==='true'&&process.env.OK_DAILY_RIGHTS_REFERENCE?.trim(),'Publication authorization missing');
  const edition=await readDaily(raw,prepared);
+ await checkSource(edition);
  const db=createTursoDatabase({url:process.env.TURSO_DATABASE_URL,token:process.env.TURSO_AUTH_TOKEN});
  console.log(JSON.stringify(await stageDaily(db,edition)));
 }
