@@ -4,7 +4,7 @@ The operator confirmed permission on December 13, 2026 for recurring automated g
 
 ## Schedule and deployment
 
-The Daily Dive sync workflow runs on main at 00:07 America/New_York. Its 04:07 and 08:07 recovery slots skip an already published edition. GitHub serializes the runs. The first deployment can also run on a main push that changes this workflow with the exact activation commit message in its job condition. Manual dispatch on main verifies a published edition again. Do not install the alternate systemd timer.
+The Daily Dive sync workflow checks main at minutes 07, 17 and 37 of every UTC hour. Both winter and summer resets are covered. A lightweight check compares the published date and seven prompts with today's America/New_York date before installing Chromium. Only a missing edition needs collection. The private publisher checks the database again and caps guest starts at three per source date. GitHub serializes the runs. The first deployment can also run on a main push that changes this workflow with the exact activation commit message in its job condition. Manual dispatch on main verifies a published edition again. Do not install the alternate systemd timer.
 
 The production Vercel project needs its existing TURSO_DATABASE_URL and TURSO_AUTH_TOKEN, the system commit SHA, and DAILY_SYNC=true. Keep HISTORICAL_ARCHIVE enabled. No Turso secret belongs in Actions. The runner obtains short-lived GitHub OIDC tokens for the fixed production sync URL. The endpoint checks GitHub's signature, issuer, audience, expiry, repository and owner IDs, exact workflow, event, main ref, hosted runner and deployed Git SHA. Update both audience constants together if the domain changes. Preview deployments reject ingestion.
 
