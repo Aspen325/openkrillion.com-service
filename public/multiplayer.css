@@ -54,3 +54,8 @@
 [hidden]{display:none!important}
 
 #mp-sidebar,#mp-lobby{top:var(--vv-top,0px);bottom:auto;height:var(--vh,100dvh)}.mp.keyboard-open #mp-chart,.mp.compact-viewport #mp-chart{height:70px;margin-top:5px;margin-bottom:8px}.mp.keyboard-open #mp-sidebar,.mp.compact-viewport #mp-sidebar{padding-top:5px}.mp.keyboard-open #mp-sidebar h2,.mp.compact-viewport #mp-sidebar h2{font-size:16px}.mp:is(.keyboard-open,.compact-viewport) #game .prompt-card{left:8px;right:8px}.mp:is(.keyboard-open,.compact-viewport) #game .answer-dock{left:5px;right:5px}.mp:is(.keyboard-open,.compact-viewport) #game #submit-btn{min-width:42px;padding:0 6px}.mp:is(.keyboard-open,.compact-viewport) #game .timer{width:36px;height:36px;font-size:18px}
+
+.mp #mp-rematch{display:block;width:min(100%,320px);margin:14px auto 6px;min-height:46px;padding:10px 16px;background:#62f4da;color:#04263a;border:2px solid #a3fff1;border-radius:10px;font:inherit;font-weight:bold;cursor:pointer}
+.mp #mp-rematch[aria-pressed=true]{background:#10394e;color:#a3fff1}
+.mp #mp-rematch:disabled{opacity:.65;cursor:default}
+.mp #mp-votes{margin:6px auto 18px;max-width:400px;overflow-wrap:anywhere;line-height:1.2;color:#c4f5ff}

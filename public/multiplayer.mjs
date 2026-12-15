@@ -81,6 +81,28 @@ function playReveal(){
  };
  dropFrame=requestAnimationFrame(frame);
 }
+let voting=false,lastVotePoll=0;
+function updateVote(){
+ const button=$('mp-rematch'),note=$('mp-votes'),vote=room?.rematch;
+ if(!button||!vote)return;
+ const ready=vote.ready.includes(me()?.slot);
+ button.disabled=voting||!vote.available;
+ button.setAttribute('aria-pressed',String(ready));
+ button.textContent=voting?'SAVING…':ready?'UNDO VOTE':'PLAY AGAIN';
+ const waiting=room.players.filter(p=>!vote.ready.includes(p.slot)).map(p=>p.me?'you':p.name);
+ const summary=vote.available?vote.ready.length+' / '+room.players.length+' ready · New random dive when everyone votes.'+
+   (vote.ready.length?' Waiting for '+waiting.join(', ')+'.':''):'Room expiring. Create a new room to play again.';
+ if(note.textContent!==summary)note.textContent=summary;
+}
+async function voteAgain(){
+ if(voting||!room?.rematch?.available)return;
+ voting=true;updateVote();error('');
+ try{
+   const next=await api('rematch',{code:room.code,match:room.rematch.match,ready:!room.rematch.ready.includes(me()?.slot)});
+   show(next);
+ }catch(e){error(e.message)}
+ finally{voting=false;updateVote()}
+}
 function finalResults(){
  cancelAnimationFrame(dropFrame);phase('done');sound.event('surface');scene.moveCamera(-45,3000,easeOut);
  const results=$('results');results.replaceChildren();
@@ -90,11 +112,18 @@ function finalResults(){
  const own=document.createElement('div');own.className='result-score';const score=document.createElement('strong'),depth=document.createElement('span');score.textContent=me()?.score||0;depth.textContent=(me()?.score||0)*10+'m';own.append(score,depth);
  const date=document.createElement('p');date.textContent=room.originalDate?(room.verifiedDaily?'Daily edition: ':'Historical edition: ')+room.originalDate:'';
  results.append(header,title,winner,own,date);
+ const vote=document.createElement('button'),note=document.createElement('p');
+ vote.id='mp-rematch';vote.type='button';vote.onclick=voteAgain;
+ note.id='mp-votes';note.setAttribute('aria-live','polite');
+ results.append(vote,note);results.scrollTop=0;
  for(const [i,p] of room.players.entries()){const row=document.createElement('div'),name=document.createElement('span'),points=document.createElement('strong');row.className='mp-final-row';name.textContent=(i+1)+'. '+p.name+(p.me?' (you)':'');points.textContent=p.score+' pts';row.append(name,points);results.append(row)}
  const again=document.createElement('a');again.href='/multiplayer.html';again.className='quiet';again.textContent='BACK TO LOBBY';again.style.display='inline-block';again.style.marginTop='20px';results.append(again);setHud();
 }
 function show(next){
  const previous=room;if(previous&&previous.code===next.code&&next.serverNow<previous.serverNow)return;
+ if(previous?.phase==='finished'&&next.phase!=='finished'){
+   roundKey='';boardKey='';resetRound();scene.round(0);error('');
+ }
  if(!room||room.code!==next.code)window.okMetric?.('Multiplayer:Entered');
  if(next.phase!==room?.phase){
    if(next.phase==='finished')window.okMetric?.('Multiplayer:Finished');
@@ -116,7 +145,7 @@ function show(next){
  updateBoard();
  if(active){
   if(room.phase==='countdown'){phase('preview');$('prompt-card').hidden=true;$('preview-label').hidden=false;setHud();}
-  else if(room.phase==='finished'){if(view!=='done')finalResults()}
+  else if(room.phase==='finished'){if(view!=='done')finalResults();updateVote()}
   else {
    const key=room.code+':'+room.round;
    if(roundKey!==key){roundKey=key;resetRound();$('prompt-number').textContent='PROMPT '+(room.round+1)+' OF 7';$('prompt-text').textContent=room.prompt;phase('preview');$('prompt-card').hidden=false;scene.roundIndex=room.round;const base=(me()?.score||0)-(room.roundResults?.find(p=>p.me)?.score||0);scene.round(base*10);sound.event('begin');setHud(base)}
@@ -147,7 +176,12 @@ function tick(){
  if(view==='plunge'||view==='landed')$('depth').textContent=Math.round(scene.depth).toLocaleString('en-US')+'m';
 }
 async function poll(){
- if(!room||polling||busy||room.phase==='finished')return;polling=true;const current=epoch;
+ if(!room||polling||busy||voting)return;
+ if(room.phase==='finished'){
+   if(document.hidden||!room.rematch?.available||Date.now()-lastVotePoll<1500)return;
+   lastVotePoll=Date.now();
+ }
+ polling=true;const current=epoch;
  try{const next=await api('status');if(epoch===current&&room){show(next);error('')}}
  catch(e){if(epoch===current){error(e.message);if(e.status===404)clearInterval(pollTimer)}}
  finally{if(epoch===current)polling=false}

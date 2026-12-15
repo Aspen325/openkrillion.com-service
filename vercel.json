@@ -105,6 +105,10 @@
       "destination": "/api/index?__ok_route=%2Fapi%2Fmultiplayer%2Fjoin"
     },
     {
+      "source": "/api/multiplayer/rematch",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fmultiplayer%2Frematch"
+    },
+    {
       "source": "/api/multiplayer/start",
       "destination": "/api/index?__ok_route=%2Fapi%2Fmultiplayer%2Fstart"
     },

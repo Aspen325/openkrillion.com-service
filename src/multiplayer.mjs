@@ -45,8 +45,51 @@ async function snapshot(db,room,player,now) {
   const revealByPlayer=new Map(revealed.map(r=>[r.player,r]));
   const ordered=[...members].sort((a,b)=>a.joined_at-b.joined_at||a.player.localeCompare(b.player));
   const slots=new Map(ordered.map((m,i)=>[m.player,i]));
-  return {revealRound,roundResults:revealRound===null?null:members.map(m=>({name:m.name,me:m.player===player,slot:slots.get(m.player),answer:revealByPlayer.get(m.player)?.answer??null,tier:revealByPlayer.get(m.player)?.tier??null,score:revealByPlayer.get(m.player)?.score??0})),code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,verifiedDaily:!!puzzle.verifiedDaily,originalDate:stage.phase==='finished'?puzzle.originalDate||null:null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,slot:slots.get(m.player),score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
+  const rematch=stage.phase==='finished'?{
+    match:puzzle.mpMatch||0,
+    available:room.expires_at>now+5000+7*SLOT_MS,
+    ready:members.filter(m=>puzzle.mpVotes?.includes(m.player)).map(m=>slots.get(m.player))
+  }:null;
+  return {rematch,revealRound,roundResults:revealRound===null?null:members.map(m=>({name:m.name,me:m.player===player,slot:slots.get(m.player),answer:revealByPlayer.get(m.player)?.answer??null,tier:revealByPlayer.get(m.player)?.tier??null,score:revealByPlayer.get(m.player)?.score??0})),code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,verifiedDaily:!!puzzle.verifiedDaily,originalDate:stage.phase==='finished'?puzzle.originalDate||null:null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,slot:slots.get(m.player),score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
 }
+// Compare the saved room snapshot on every write so racing votes cannot erase
+// another player's choice or reset a game that has already restarted.
+async function vote(env,initial,player,data,now,puzzleFor){
+  const db=env.DB,code=initial.code;
+  if(typeof data.ready!=='boolean')return fail('Choose whether to play again.');
+  for(let attempt=0;attempt<12;attempt++){
+    const room=attempt?await getRoom(db,code):initial;
+    if(!room||clock(room.starts_at,now()).phase!=='finished')return fail('Voting is closed.',409);
+    const puzzle=JSON.parse(room.puzzle);
+    if(data.match!==(puzzle.mpMatch||0))return fail('This vote is for a previous dive.',409);
+    const votes=new Set(puzzle.mpVotes||[]);
+    if(data.ready===votes.has(player))return json(await snapshot(db,room,player,now()));
+    if(data.ready)votes.add(player);else votes.delete(player);
+    const {n}=await db.prepare('SELECT COUNT(*) AS n FROM mp_members WHERE code=?').bind(code).first();
+    const guard='code=? AND starts_at=? AND puzzle=?';
+    const args=[code,room.starts_at,room.puzzle];
+    if(room.expires_at<=now()+5000+7*SLOT_MS)return fail('Start a new room for another dive.',409);
+    if(n>=2&&votes.size===n){
+      const next=await puzzleFor(env,'random',[puzzle.originalDate||puzzle.date]);
+      if(!next)return fail('No new dive available. Try again.',503);
+      const start=now()+5000;
+      if(room.expires_at<=start+7*SLOT_MS)return fail('This room is expiring.',409);
+      const fresh=JSON.stringify({...next,mpMatch:data.match+1,mpVotes:[]});
+      const [,updated]=await db.batch([
+        db.prepare('DELETE FROM mp_answers WHERE code=? AND EXISTS (SELECT 1 FROM mp_rooms WHERE '+guard+')').bind(code,...args),
+        db.prepare('UPDATE mp_rooms SET puzzle=?,starts_at=? WHERE '+guard).bind(fresh,start,...args)
+      ]);
+      if(!updated.meta.changes)continue;
+    }else{
+      const updated=await db.prepare('UPDATE mp_rooms SET puzzle=? WHERE '+guard)
+        .bind(JSON.stringify({...puzzle,mpVotes:[...votes]}),...args).run();
+      if(!updated.meta.changes)continue;
+    }
+    return json(await snapshot(db,await getRoom(db,code),player,now()));
+  }
+  return fail('Votes changed. Please try again.',409);
+}
+
 export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Date.now}){
   const db=env.DB,path=url.pathname;
   if(request.method==='GET'&&path==='/api/multiplayer/status'){
@@ -95,6 +138,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
     return json(await snapshot(db,await getRoom(db,code),id,now()),200,cookie(id,url));
   }
   if(!player||!await getMember(db,code,player))return fail('Join the room first.',403);
+  if(path==='/api/multiplayer/rematch')return vote(env,room,player,data,now,puzzleFor);
   if(path==='/api/multiplayer/start'){
     if(room.host!==player)return fail('Only the host can start.',403);
     const start=now()+5000;

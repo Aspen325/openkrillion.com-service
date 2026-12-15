@@ -138,11 +138,11 @@ async function api(request, env, url) {
     }
     return puzzleFor(e,date);
   }});
-  if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:async(e,edition)=>{
+  if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:async(e,edition,excluded=[])=>{
     if(edition==='daily'&&liveEnabled(e))return livePuzzle(e,date);
     if(e.HISTORICAL_ARCHIVE!=='true')return puzzleFor(e,date);
     if(edition==='daily')return puzzleFor(e,date);
-    const selected=chooseEdition('random');if(!selected)throw Error('Unknown historical edition');
+    const selected=chooseEdition('random',excluded);if(!selected)throw Error('Unknown historical edition');
     return historicalPuzzle(selected);
   },limit});
   if (request.method === 'GET' && path === '/api/today') {
