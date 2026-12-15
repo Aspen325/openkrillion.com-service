@@ -48,8 +48,8 @@ try{
  checks.push('six ten-minute banner slots, hourly repeat and narrow phone layout');
  // Only exercise writes on the test runner's private in-memory database.
  if (process.env.ISOLATED_BOARD_TEST==='1' && new URL(base).hostname==='127.0.0.1') {
-   const desktop = await browser.newPage({viewport:{width:1120,height:800},reducedMotion:true});
-   const mobile = await browser.newPage({viewport:{width:375,height:800},isMobile:true,hasTouch:true,reducedMotion:true});
+   const desktop = await browser.newPage({viewport:{width:1120,height:800},reducedMotion:'reduce'});
+   const mobile = await browser.newPage({viewport:{width:375,height:800},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
    for (const p of [desktop,mobile]) p.on('pageerror',e=>errors.push(e.message));
    await desktop.goto(base+'/');
    await desktop.locator('#scores-add').click();
