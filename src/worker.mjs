@@ -93,8 +93,11 @@ async function state(env, run) {
   const puzzle = await puzzleFor(env, run.date);
   let leaderboard = null;
   if (run.completed && run.next_round===7 && results.length===7 && results.every((a,i)=>a.round===i)) {
-    const posted = await env.DB.prepare('SELECT id FROM verified_scores WHERE run_id=?').bind(run.id).first();
-    leaderboard = {...editionFor(run), posted:!!posted};
+    // A leaderboard outage must not prevent the final answer or results from loading.
+    try {
+      const posted = await env.DB.prepare('SELECT id FROM verified_scores WHERE run_id=?').bind(run.id).first();
+      leaderboard = {...editionFor(run), posted:!!posted};
+    } catch { console.warn('Leaderboard status unavailable.'); }
   }
   return { ...promptDTO(puzzle), leaderboard, runId: run.id, mode: run.mode, round: run.next_round, roundStart: run.round_start, pausedAt: run.paused_at || null, serverNow: Date.now(), completed: !!run.completed, results, score: results.reduce((s, r) => s + r.score, 0) };
 }

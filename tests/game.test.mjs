@@ -13,6 +13,7 @@ function database(){
   const db=new DatabaseSync(':memory:');
   db.exec(readFileSync(new URL('../migrations/0001_initial.sql',import.meta.url),'utf8'));
   db.exec(readFileSync(new URL('../migrations/0002_pause.sql',import.meta.url),'utf8'));
+  db.exec(readFileSync(new URL('../migrations/0008_verified_scores.sql',import.meta.url),'utf8'));
   const prepare=sql=>({
     bind(...args){
       const s=db.prepare(sql);
@@ -58,6 +59,12 @@ test('seven rounds are scored on server; retries cannot duplicate points; other 
     if(i<6){const n=await s.call('/api/next',{runId:id});assert.equal(n.body.round,i+1);}
   }
   assert.equal(game.score,700);assert.equal(game.completed,true);
+  assert.equal(game.leaderboard.posted,false);
+  const post=await s.call('/api/leaderboard',{runId:id,name:'Test diver'});
+  assert.equal(post.status,201);
+  const list=await s.call('/api/leaderboard');
+  assert.equal(list.body.entries[0].score,game.score);
+  assert.equal((await s.call('/api/state?run='+id)).body.leaderboard.posted,true);
   const same=await s.call('/api/start',{});assert.equal(same.body.runId,id);
   const review=await s.call('/api/review?run='+id);assert.equal(review.status,200);assert.equal(review.body.betterThan,null);assert.equal(review.body.population,0);
   const other=service();const missing=await other.call('/api/state?run='+id);assert.equal(missing.status,404);
