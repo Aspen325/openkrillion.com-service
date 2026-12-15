@@ -30,5 +30,9 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS leaderboard (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL COLLATE NOCASE CHECK(length(trim(name)) BETWEEN 1 AND 20),\n  score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 700),\n  mode TEXT NOT NULL CHECK(mode IN ('daily','historical')),\n  edition TEXT NOT NULL,\n  UNIQUE(name, score, mode, edition)\n)",
   "CREATE INDEX IF NOT EXISTS leaderboard_order ON leaderboard(score DESC, id ASC)",
   "CREATE TABLE IF NOT EXISTS ok_schema_v7 (version INTEGER PRIMARY KEY CHECK(version=7))",
-  "INSERT OR IGNORE INTO ok_schema_v7(version) VALUES(7)"
+  "INSERT OR IGNORE INTO ok_schema_v7(version) VALUES(7)",
+  "CREATE TABLE IF NOT EXISTS verified_scores (\n  id INTEGER PRIMARY KEY,\n  run_id TEXT NOT NULL UNIQUE REFERENCES runs(id),\n  name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 20),\n  score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 700)\n)",
+  "CREATE INDEX IF NOT EXISTS verified_scores_order ON verified_scores(score DESC, id ASC)",
+  "CREATE TABLE IF NOT EXISTS ok_schema_v8 (version INTEGER PRIMARY KEY CHECK(version=8))",
+  "INSERT OR IGNORE INTO ok_schema_v8(version) VALUES(8)"
 ];

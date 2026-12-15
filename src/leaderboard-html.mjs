@@ -7,18 +7,16 @@ export const leaderboardHTML = `
   <button id="scores-toggle" aria-haspopup="dialog">${cup} LEADERBOARD</button>
   <aside id="scores-card" aria-labelledby="scores-heading">
     <h2 id="scores-heading">${cup} LEADERBOARD</h2>
-    <p class="scores-caption">Top 5 · Self-reported</p>
+    <p class="scores-caption">Top 5 · Completed dives</p>
     <ol id="scores-top" class="score-list"></ol>
     <p id="scores-info" class="scores-note" role="status">Loading scores…</p>
-    <button type="button" class="score-primary" id="scores-add" aria-haspopup="dialog">+ POST SCORE</button>
     <button type="button" class="score-link" id="scores-more" aria-haspopup="dialog">View all scores →</button>
   </aside>
   <dialog id="scores-dialog" class="panel" aria-labelledby="scores-title">
     <button class="close" data-close aria-label="Close leaderboard">×</button>
     <h2 id="scores-title">Leaderboard</h2>
     <section id="scores-view">
-      <p class="scores-caption">Daily and historical dives · Self-reported</p>
-      <button type="button" class="score-primary" id="scores-new">+ POST SCORE</button>
+      <p class="scores-caption">Scores from completed dives</p>
       <p id="scores-status" role="status"></p>
       <ol id="scores-list" class="score-list"></ol>
       <nav id="scores-pages" aria-label="Leaderboard pages" hidden>
@@ -28,14 +26,10 @@ export const leaderboardHTML = `
       </nav>
     </section>
     <form id="scores-form" hidden>
-      <p class="scores-caption">Your entry will be public. A nickname is fine.</p>
+      <p id="scores-summary"></p>
+      <p class="scores-caption">Your nickname and result will be public.</p>
       <label>Name or nickname<input id="scores-name" type="text" required maxlength="20" placeholder="Your diver name" autocomplete="off"></label>
-      <label>Score<input id="scores-points" type="number" required min="0" max="700" step="1" inputmode="numeric" placeholder="0–700"></label>
-      <label>Game<select id="scores-mode"><option value="daily">Daily Dive</option><option value="historical">Historical dive</option></select></label>
-      <label id="scores-day-label">Daily Dive date<input id="scores-date" type="date" required></label>
-      <label id="scores-archive-label" hidden>Historical edition<select id="scores-edition" required disabled></select></label>
       <p id="scores-error" role="alert"></p>
       <button class="score-primary" id="scores-submit" type="submit">POST SCORE</button>
-      <button class="score-link" type="button" id="scores-back">← Leaderboard</button>
     </form>
   </dialog>`;

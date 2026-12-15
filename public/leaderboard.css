@@ -50,13 +50,14 @@ body[data-phase="intro"] #scores-toggle {
 #scores-pages {display:flex; align-items:center; justify-content:space-between; gap:4px; margin-bottom:8px}
 #scores-pages button {padding:8px}
 #scores-form label {display:block; margin:0 0 14px; font-size:20px; color:var(--cyan)}
-#scores-form :is(input,select) {
+#scores-form input {
   display:block; width:100%; min-width:0; margin-top:5px; padding:8px 10px; min-height:42px;
   color:var(--foam); background:#0e2238; border:1px solid #456581; font:20px VT323,monospace;
 }
 #scores-form input::placeholder {color:#91acc3}
-#scores-form :is(input,select):focus-visible {outline:2px solid var(--cyan)}
+#scores-form input:focus-visible {outline:2px solid var(--cyan)}
 #scores-status {font-size:18px; color:var(--gold)}
+#scores-summary {color:var(--gold); margin:14px 0 8px; font-size:23px}
 #scores-error {font-size:18px; color:#ff9eae; margin:0 0 12px}
 #scores-dialog .score-primary {min-height:44px}
 #scores-dialog .score-link {min-height:40px}

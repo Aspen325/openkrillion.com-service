@@ -1,4 +1,4 @@
-import { listScores, addScore } from './leaderboard.mjs';
+import { listScores, addScore, editionFor } from './leaderboard.mjs';
 import { SITE } from './config.mjs';
 import { multiplayer } from './multiplayer.mjs';
 import { party } from './party.mjs';
@@ -91,7 +91,12 @@ function promptDTO(puzzle) {
 async function state(env, run) {
   const results = (await env.DB.prepare('SELECT round,raw_answer AS rawAnswer,answer,tier,score FROM answers WHERE run_id=? ORDER BY round').bind(run.id).all()).results;
   const puzzle = await puzzleFor(env, run.date);
-  return { ...promptDTO(puzzle), runId: run.id, mode: run.mode, round: run.next_round, roundStart: run.round_start, pausedAt: run.paused_at || null, serverNow: Date.now(), completed: !!run.completed, results, score: results.reduce((s, r) => s + r.score, 0) };
+  let leaderboard = null;
+  if (run.completed && run.next_round===7 && results.length===7 && results.every((a,i)=>a.round===i)) {
+    const posted = await env.DB.prepare('SELECT id FROM verified_scores WHERE run_id=?').bind(run.id).first();
+    leaderboard = {...editionFor(run), posted:!!posted};
+  }
+  return { ...promptDTO(puzzle), leaderboard, runId: run.id, mode: run.mode, round: run.next_round, roundStart: run.round_start, pausedAt: run.paused_at || null, serverNow: Date.now(), completed: !!run.completed, results, score: results.reduce((s, r) => s + r.score, 0) };
 }
 async function ownRun(env, id, player) {
   if (!/^[a-f0-9-]{36}$/.test(id || '')) return null;
@@ -111,7 +116,7 @@ async function limit(env, request, player, maximum = 100) {
 async function api(request, env, url) {
   const date = etDate(), path = url.pathname, player = playerId(request);
   if (request.method === 'GET' && path === '/api/leaderboard') {
-    const board = await listScores(env.DB, Number(url.searchParams.get('page') || 0), date);
+    const board = await listScores(env.DB, Number(url.searchParams.get('page') || 0));
     return json(board, board.error ? 400 : 200);
   }
   if(request.method==='GET'&&path==='/api/archive'){
@@ -173,8 +178,8 @@ async function api(request, env, url) {
   let data; try { const raw = await request.text(); if (raw.length > 8000) return fail('Request is too large.', 413); data = JSON.parse(raw); } catch { return fail('Invalid request.'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('Invalid request.');
   if (postingScore) {
-    const result = await addScore(env.DB, data, date);
-    return result.error ? fail(result.error, result.duplicate ? 409 : 400) : json(result, 201);
+    const result = await addScore(env.DB, data, player);
+    return result.error ? fail(result.error, result.status) : json(result, 201);
   }
   if (path === '/api/start') {
     const id=player||crypto.randomUUID(),archiveEnabled=env.HISTORICAL_ARCHIVE==='true';

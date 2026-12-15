@@ -1,16 +1,12 @@
-import { etDate } from './rules.mjs';
-
 const el = id => document.getElementById('scores-' + id);
 const dialog = el('dialog');
 const form = el('form');
 const board = el('view');
-const mode = el('mode');
-const date = el('date');
-const archive = el('edition');
+const labels = {daily:'Daily', historical:'Historical', practice:'Daily practice'};
+let activeResult;
 const format = new Intl.DateTimeFormat('en-US', {month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
 let page = 0, version = 0, posting = false;
-let editions = [], today = etDate();
-const empty = 'No scores yet. Be the first to post!';
+const empty = 'No scores yet. Finish a dive to post yours.';
 
 async function request(path, data) {
   const response = await fetch('/api/leaderboard'+path, {
@@ -18,7 +14,7 @@ async function request(path, data) {
     ...(data ? {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)} : {})
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error || 'Leaderboard unavailable. Try again.');
+  if (!response.ok) throw Object.assign(new Error(result.error || 'Leaderboard unavailable. Try again.'), {status:response.status});
   return result;
 }
 
@@ -29,7 +25,7 @@ function render(list, rows, offset, highlight) {
     const rank = offset+i+1;
     item.classList.toggle('score-highlight', id===highlight);
     if (rank<=3) item.dataset.medal = rank;
-    const type = mode==='daily' ? 'Daily' : 'Historical';
+    const type = labels[mode];
     for (const [tag, value] of [['span','#'+rank],['bdi',name],['strong',score],['small',type+' · '+format.format(new Date(edition))]]) {
       const cell = document.createElement(tag);
       cell.textContent = value;
@@ -43,8 +39,6 @@ let firstPage, loadedAt = 0, refreshing;
 function updateTop(result) {
   firstPage = result;
   loadedAt = Date.now();
-  today = result.today;
-  editions = result.editions;
   render(el('top'), result.entries.slice(0,5), 0);
   el('info').textContent = result.entries.length ? '' : empty;
 }
@@ -92,45 +86,28 @@ async function showList(index=0, posted=null) {
   }
 }
 
-function updateMode() {
-  const historical = mode.value==='historical';
-  date.disabled = el('day-label').hidden = historical;
-  archive.disabled = el('archive-label').hidden = !historical;
-}
-
-async function openForm(result) {
-  if (posting) return;
-  const token = ++version;
+function openForm(button) {
+  if (posting || document.body.dataset.phase!=='done' || !button.dataset.runId || button.disabled) return;
+  ++version;
+  activeResult = button;
+  const {score,mode,edition} = button.dataset;
   form.reset();
   el('error').textContent = '';
-  el('points').value = result?.score ?? '';
-  mode.value = result?.mode || 'daily';
-  date.max = today;
-  date.value = mode.value==='daily' && result ? result.edition : today;
-  archive.replaceChildren(new Option('Choose an edition', ''));
-  updateMode();
+  el('summary').textContent = score+' pts · '+labels[mode]+' · '+format.format(new Date(edition));
+  el('submit').disabled = false;
   show(true);
   el('name').focus();
-  if (!editions.length || today!==etDate()) await refreshTop();
-  if (version!==token) return;
-  date.max = today;
-  if (!result && !date.matches(':focus')) date.value = today;
-  if (editions.length) {
-    date.min = editions[0];
-    for (const day of [...editions].reverse()) {
-      const n = 1 + (Date.parse(day)-Date.parse(editions[0]))/86400000;
-      archive.add(new Option('Dive #'+n+' · '+format.format(new Date(day)), day));
-    }
-    const selected = result?.edition || document.getElementById('archive-edition')?.value;
-    if (editions.includes(selected)) archive.value = selected;
-  } else {
-    archive.options[0].textContent = 'Archive unavailable. Reopen to retry.';
-  }
+}
+
+function markPosted(button) {
+  button.disabled = true;
+  button.textContent = 'Score posted ✓';
 }
 
 form.addEventListener('submit', async event => {
   event.preventDefault();
-  if (posting) return;
+  const button = activeResult;
+  if (posting || !button?.isConnected || button.disabled || !dialog.open || form.hidden || document.body.dataset.phase!=='done') return;
   const name = el('name').value.trim();
   if (!name) {
     el('error').textContent = 'Enter a name or nickname.';
@@ -139,36 +116,35 @@ form.addEventListener('submit', async event => {
   }
   posting = true;
   const token = ++version;
-  el('submit').disabled = el('back').disabled = true;
+  el('submit').disabled = true;
   el('error').textContent = '';
   el('submit').textContent = 'POSTING…';
   try {
-    const posted = await request('', {name, score:el('points').valueAsNumber,
-      mode:mode.value, edition:date.disabled ? archive.value : date.value});
+    const posted = await request('', {name, runId:button.dataset.runId});
+    markPosted(button);
     if (token===version && dialog.open) {
       if (posted.page) void refreshTop();
       void showList(posted.page,posted);
     } else void refreshTop();
   } catch (error) {
+    if (error.status===409) markPosted(button);
     el('error').textContent = error instanceof TypeError || error.name==='TimeoutError' ?
       'Connection lost. Check the board before trying again.' : error.message;
   } finally {
     posting = false;
-    el('submit').disabled = el('back').disabled = false;
+    el('submit').disabled = button.disabled;
     el('submit').textContent = 'POST SCORE';
   }
 });
 
-mode.addEventListener('change', updateMode);
-for (const id of ['more','toggle','back']) el(id).onclick = () => showList();
-for (const id of ['new','add']) el(id).onclick = () => openForm();
+for (const id of ['more','toggle']) el(id).onclick = () => showList();
 el('prev').onclick = () => showList(page-1);
 el('next').onclick = () => showList(page+1);
 document.addEventListener('click', event => {
   const result = event.target.closest('#post-result');
-  if (result) openForm(result.dataset);
+  if (result) openForm(result);
 });
-dialog.addEventListener('close', () => { version++; });
+dialog.addEventListener('close', () => { version++; activeResult=null; });
 void refreshTop();
 setInterval(() => {
   if (!document.hidden && document.body.dataset.phase==='intro' && !dialog.open && el('card').offsetWidth) {
