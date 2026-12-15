@@ -1,3 +1,4 @@
+import {showObserver} from './watch-badge.mjs';
 import {TIERS} from './rules.mjs';
 import {Sound} from './sound.mjs';
 import {installViewport,focusAnswer} from './viewport.mjs';
@@ -102,6 +103,7 @@ function show(next){
    }
  }
  if(room?.phase!==next.phase||room?.players.length!==next.players.length||room?.chat?.at(-1)?.id!==next.chat?.at(-1)?.id)activity=Date.now();
+ showObserver(next);
  room=next;lastVersion=next.version;tensionAt=performance.now();
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
  document.body.dataset.partyPhase=room.phase;$('lobby').hidden=room.phase!=='lobby';$('match').hidden=room.phase==='lobby';

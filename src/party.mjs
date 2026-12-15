@@ -27,7 +27,9 @@ async function listLobbies(db,time,visibility='public'){
 }
 
 function shuffle(n){const a=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=crypto.getRandomValues(new Uint32Array(1))[0]%(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
-const get=(db,code)=>db.prepare('SELECT version,state,expires_at FROM party_rooms WHERE code=?').bind(code).first();
+const get=(db,code)=>db.prepare(db.supportsWatching?
+ "SELECT version,state,expires_at,(SELECT until_ms FROM admin_watch WHERE room='party:'||r.code||':'||r.expires_at) AS watch_until FROM party_rooms r WHERE code=?":
+ 'SELECT version,state,expires_at FROM party_rooms WHERE code=?').bind(code).first();
 const ratedConflict="EXISTS(SELECT 1 FROM party_rooms r JOIN json_each(r.state,'$.players') p WHERE r.code<>? AND r.expires_at>? AND json_extract(r.state,'$.rated')=1 AND json_extract(r.state,'$.phase') IN ('lobby','playing','pop') AND json_extract(p.value,'$.id')=? AND (json_extract(r.state,'$.phase')<>'lobby' OR CAST(json_extract(p.value,'$.seen') AS INTEGER)>?))";
 async function save(db,code,version,s,guard=null){
  const saved=await commitRoom(db,code,version,s,guard);
@@ -162,7 +164,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
    if(changed||now()>=row.expires_at||s.deadline!=null&&now()>=s.deadline||
       s.phase==='lobby'&&now()-s.players[index].seen>=HEARTBEAT)continue;
   }
-  const view=()=>partyView(s,id,now(),row.version);
+  const view=()=>({...partyView(s,id,now(),row.version),watchUntil:row.watch_until});
   if(action==='status'||action==='join')return json(view(),200,action==='join'?cookie(id,url):{});
   if(action==='chat'){
    const message=typeof data.message==='string'?data.message.replace(/[\u0000-\u001f\u007f]/g,' ').trim():'';

@@ -1,5 +1,6 @@
 // Mirrors migrations/0001_initial.sql plus 0002_pause.sql for fresh Turso databases.
 export const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS admin_watch (room TEXT PRIMARY KEY, until_ms INTEGER NOT NULL)",
   "CREATE TABLE IF NOT EXISTS puzzles (\n  date TEXT PRIMARY KEY,\n  day_number INTEGER NOT NULL,\n  source TEXT NOT NULL,\n  content TEXT NOT NULL,\n  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP\n)",
   "CREATE TABLE IF NOT EXISTS runs (\n  id TEXT PRIMARY KEY,\n  player TEXT NOT NULL,\n  date TEXT NOT NULL,\n  mode TEXT NOT NULL CHECK(mode IN ('daily','practice')),\n  next_round INTEGER NOT NULL DEFAULT 0,\n  round_start INTEGER,\n  paused_at INTEGER,\n  completed INTEGER NOT NULL DEFAULT 0,\n  created_at INTEGER NOT NULL\n)",
   "CREATE UNIQUE INDEX IF NOT EXISTS one_daily_per_player ON runs(player,date) WHERE mode='daily'",

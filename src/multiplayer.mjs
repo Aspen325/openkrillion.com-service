@@ -39,6 +39,13 @@ const rosterSQL=`SELECT r.*,
   (SELECT json_group_array(json_array(player,round,score,tier,answer)) FROM mp_answers WHERE code=r.code) AS scores
   FROM mp_rooms r`;
 const readSnapshot=(db,code)=>db.prepare(rosterSQL+' WHERE r.code=?').bind(code).first();
+export async function watchMultiplayer(db,code,expires,now){
+  const room=await readSnapshot(db,code);
+  if(!room||room.expires_at!==expires)return null;
+  const {phase,round,deadline,prompt,players,roundResults}=await snapshot(db,room,null,now);
+  if(['finished','lobby'].includes(phase))return null;
+  return {phase,round,remaining:Math.ceil((deadline-now)/1000),prompt,players,roundResults};
+}
 async function snapshot(db,room,player,now) {
   // Read the clock, roster and scores together, including during a rematch.
   // Only the public projection below may leave the server.
@@ -65,7 +72,7 @@ async function snapshot(db,room,player,now) {
     available:room.expires_at>now+5000+7*SLOT_MS,
     ready:members.filter(m=>puzzle.mpVotes?.includes(m.player)).map(m=>slots.get(m.player))
   }:null;
-  return {rematch,revealRound,roundResults:revealRound===null?null:members.map(m=>({name:m.name,me:m.player===player,slot:slots.get(m.player),answer:revealByPlayer.get(m.player)?.answer??null,tier:revealByPlayer.get(m.player)?.tier??null,score:revealByPlayer.get(m.player)?.score??0})),code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,verifiedDaily:!!puzzle.verifiedDaily,originalDate:stage.phase==='finished'?puzzle.originalDate||null:null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,slot:slots.get(m.player),score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
+  return {watchUntil:room.watch_until,rematch,revealRound,roundResults:revealRound===null?null:members.map(m=>({name:m.name,me:m.player===player,slot:slots.get(m.player),answer:revealByPlayer.get(m.player)?.answer??null,tier:revealByPlayer.get(m.player)?.tier??null,score:revealByPlayer.get(m.player)?.score??0})),code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,verifiedDaily:!!puzzle.verifiedDaily,originalDate:stage.phase==='finished'?puzzle.originalDate||null:null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,slot:slots.get(m.player),score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
 }
 // Compare the saved room snapshot on every write so racing votes cannot erase
 // another player's choice or reset a game that has already restarted.
@@ -110,7 +117,8 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
   if(request.method==='GET'&&path==='/api/multiplayer/status'){
     const code=cleanCode(url.searchParams.get('code'));
     if(!validCode(code)||!player)return fail('Room not found.',404);
-    const room=await db.prepare(rosterSQL+` WHERE r.code=? AND r.expires_at>?
+    const room=await db.prepare((db.supportsWatching?rosterSQL.replace('SELECT r.*,',
+      "SELECT r.*, (SELECT until_ms FROM admin_watch WHERE room='multiplayer:'||r.code||':'||r.expires_at) AS watch_until,"):rosterSQL)+` WHERE r.code=? AND r.expires_at>?
       AND EXISTS(SELECT 1 FROM mp_members WHERE code=r.code AND player=?)`).bind(code,now(),player).first();
     if(!room||room.expires_at<=now())return fail('Room not found or expired. Join again.',404);
     return json(await snapshot(db,room,player,now()));

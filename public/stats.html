@@ -28,7 +28,7 @@ i{display:block;background:#5de4d0;height:5px;margin:6px 0 14px;border-radius:4p
 <small>Join an open seat as OpenKrillion Admin. Other players will see you in the roster. Names show registered seats, including players who may have disconnected.</small>
 <div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0"><input id="roomKey" type="password" aria-label="Room admin password" placeholder="Room admin password" autocomplete="off">
 <button id="unlockRooms">Show rooms</button><button id="lockRooms" hidden>Hide rooms</button></div>
-<small id="roomMessage" role="status"></small><div id="privateList"></div></article><br>
+<small id="roomMessage" role="status"></small><article id="watchPanel" hidden></article><div id="privateList"></div></article><br>
 <strong>HISTORY</strong><nav><select aria-label="Date range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><button id="refresh">Refresh</button><button id="csv">Export CSV</button><button id="exit">Lock</button></nav>
 <section id="mix"></section><section id="summary"></section><section id="charts"></section>
 <p>UTC days including today. Counts represent browser events. One player can contribute multiple visits or sessions. Return intervals compare page loads on the same browser. Visible time counts pages reaching each threshold. Multiplayer counts player perspectives, including reconnects. Starts and finishes may fall on different days.</p>
@@ -79,6 +79,45 @@ function pair(container,label,value){
  const line=node(container,'div',label);line.className='row';node(line,'span',value);return line;
 }
 let roomKey='',joining=false,roomVersion=0,roomLoading=false;
+let watchSession;
+function stopWatching(){
+ watchSession?.abort();
+ watchSession=null;
+ $('#watchPanel').replaceChildren();
+ $('#watchPanel').hidden=true;
+}
+function spectate(token){
+ stopWatching();
+ const controller=watchSession=new AbortController();
+ const panel=$('#watchPanel');
+ panel.hidden=false;
+ node(panel,'button','Stop watching').onclick=stopWatching;
+ const body=node(panel,'div','Connecting…');
+ panel.scrollIntoView({block:'nearest'});
+ async function pollGame(){
+  try{
+   const res=await fetch('/api/metrics?rooms=1&watch=1',{method:'POST',cache:'no-store',
+    headers:{Authorization:'Bearer '+roomKey,'Content-Type':'application/json'},
+    body:JSON.stringify({token}),signal:AbortSignal.any([controller.signal,AbortSignal.timeout(8000)])});
+   const game=await res.json();
+   if(controller.signal.aborted)return;
+   if(!res.ok)throw Error(game.error||'Game unavailable.');
+   body.replaceChildren();
+   node(body,'h2',game.prompt||'Starting…');
+   node(body,'small',game.remaining==null?'Puffer Party · '+game.phase:
+    (game.round==null?'Countdown':'Round '+(game.round+1)+' · '+game.phase)+' · '+game.remaining+'s');
+   for(const p of game.players){
+    const answer=game.roundResults?.find(x=>x.slot===p.slot)?.answer;
+    pair(body,(p.seat!=null&&p.seat===game.turn?'▶ ':'')+p.name+(answer?' · '+answer:''),
+     p.hearts==null?p.score+' pts':p.hearts+' ♥ · '+p.total+' pts');
+   }
+   if(game.last)node(body,'small',game.last.name+' · '+(game.last.answer||'Popped'));
+   setTimeout(()=>{if(!controller.signal.aborted)pollGame()},2000);
+  }catch(err){if(!controller.signal.aborted)body.textContent=err.message}
+ }
+ pollGame();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopWatching()});
 async function adminRooms(id){
  if(joining||!roomKey||roomLoading&&!id)return;
  roomLoading=true;
@@ -121,13 +160,14 @@ async function adminRooms(id){
       const chip=node(names,'bdi',name);
       chip.style.cssText='background:#163858;padding:4px 10px;border-radius:8px;overflow-wrap:anywhere';
     }
+    if(r.watch)node(card,'button','Spectate').onclick=()=>spectate(r.watch);
     if(r.id)node(card,'button','Join as admin').onclick=()=>adminRooms(r.id);
     }
   }
  }catch(err){
   if(version!==roomVersion)return;
   message.textContent=err.message;
-  if(!id){box.replaceChildren();roomKey='';$('#roomKey').hidden=false;$('#unlockRooms').textContent='Show rooms'}
+  if(!id){stopWatching();box.replaceChildren();roomKey='';$('#roomKey').hidden=false;$('#unlockRooms').textContent='Show rooms'}
  }finally{if(version===roomVersion)joining=roomLoading=false}
 }
 $('#unlockRooms').onclick=()=>{
@@ -135,7 +175,7 @@ $('#unlockRooms').onclick=()=>{
  if(roomKey)adminRooms();else $('#roomMessage').textContent='Enter the room admin password.';
 };
 $('#roomKey').onkeydown=e=>{if(e.key==='Enter')$('#unlockRooms').click()};
-$('#lockRooms').onclick=()=>{
+$('#lockRooms').onclick=()=>{stopWatching();
  roomVersion++;joining=roomLoading=false;roomKey='';$('#roomKey').value='';$('#roomKey').hidden=false;$('#lockRooms').hidden=true;
  $('#privateList').replaceChildren();$('#roomMessage').textContent='';$('#unlockRooms').textContent='Show rooms';
 };

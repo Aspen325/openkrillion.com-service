@@ -1,3 +1,4 @@
+import {showObserver} from './watch-badge.mjs';
 import {TIERS,ROUND_MS,PREVIEW_MS} from './rules.mjs';
 import {Ocean} from './ocean.mjs';
 import {installViewport,focusAnswer} from './viewport.mjs';
@@ -135,6 +136,7 @@ function show(next){
      if(next.visibility==='public')window.okMetric?.('Multiplayer:Public');
    }
  }
+ showObserver(next);
  room=next;offset=room.serverNow-Date.now();
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
  $('room-note').textContent=(room.verifiedDaily?'Today’s Daily Dive · ':room.sample?'Sample question bank · ':'Random historical dive · ')+'Invite friends using the room code. Rooms expire after 2 hours.';

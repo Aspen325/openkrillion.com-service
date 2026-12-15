@@ -1,4 +1,5 @@
-import {clock, MAX_PLAYERS} from './multiplayer.mjs';
+import {partyView} from './party-rules.mjs';
+import {watchMultiplayer,clock, MAX_PLAYERS} from './multiplayer.mjs';
 import {ensurePresence} from './metrics.mjs';
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 
@@ -11,6 +12,29 @@ export async function roomAdmin(req,env,key,worker){
  if(!['GET','POST'].includes(req.method))return reply(405,{});
  if(req.method==='POST'&&(req.headers.get('sec-fetch-site')!=='same-origin'||req.headers.get('content-type')!=='application/json'))return reply(403,{});
  const now=Date.now(),db=env.DB;
+ const sign=value=>createHmac('sha256',key).update('watch:'+value).digest('hex');
+ if(req.method==='POST'&&url.searchParams.has('watch')){
+   const {token}=await req.json().catch(()=>null)||{};
+   const [mode,code,expiry,mac]=String(token).split(':');
+   const room=[mode,code,expiry].join(':');
+   const expires=Number(expiry);
+   if(!db.supportsWatching||mac!==sign(room)||!(expires>now))return reply(403,{error:'Watch link expired.'});
+   let game;
+   if(mode==='party'){
+     const row=await db.prepare('SELECT state,version FROM party_rooms WHERE code=? AND expires_at=?').bind(code,expires).first();
+     const s=row&&JSON.parse(row.state);
+     if(s&&!s.rated&&s.visibility==='private'&&['playing','pop'].includes(s.phase)){
+       const {phase,prompt,players,turn,last}=partyView(s,null,now,row.version);
+       game={phase,prompt,players,turn,last};
+     }
+   }else if(mode==='multiplayer')game=await watchMultiplayer(db,code,expires,now);
+   if(!game)return reply(409,{error:'Game ended or unavailable.'});
+   await db.batch([
+     db.prepare('DELETE FROM admin_watch WHERE until_ms<?').bind(now),
+     db.prepare('INSERT OR REPLACE INTO admin_watch(room,until_ms) VALUES(?,?)').bind(room,now+12000)
+   ]);
+   return reply(200,game);
+ }
  await ensurePresence(db);
  const [signals,party,mp]=await Promise.all([
    db.prepare("SELECT room,mode FROM live_play WHERE seen>unixepoch()-50 AND room<>'' GROUP BY room,mode").all(),
@@ -42,7 +66,9 @@ export async function roomAdmin(req,env,key,worker){
    const visibility=mode==='multiplayer'?'private':row.rated?'rated':row.visibility;
    const joinable=group==='waiting'&&visibility==='private'&&names.length<capacity;
    const id=joinable?createHmac('sha256',key).update(mode+':'+row.code+':'+row.expires_at).digest('hex'):null;
-   rooms.push({id,mode,code:row.code,seats:names.length,names,capacity,visibility,phase,group,created:row.expires_at-7200000});
+   const ref=mode+':'+row.code+':'+row.expires_at;
+   const watch=db.supportsWatching&&visibility==='private'&&!lobby&&phase!=='finished'?ref+':'+sign(ref):undefined;
+   rooms.push({id,watch,mode,code:row.code,seats:names.length,names,capacity,visibility,phase,group,created:row.expires_at-7200000});
  }
  if(req.method==='GET')return reply(200,rooms.sort((a,b)=>b.created-a.created).map(({code,...info})=>info));
  const data=await req.json().catch(()=>null);
