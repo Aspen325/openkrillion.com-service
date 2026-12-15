@@ -51,20 +51,26 @@ try{
    const desktop = await browser.newPage({viewport:{width:1120,height:800},reducedMotion:'reduce'});
    const mobile = await browser.newPage({viewport:{width:375,height:800},isMobile:true,hasTouch:true,reducedMotion:'reduce'});
    for (const p of [desktop,mobile]) p.on('pageerror',e=>errors.push(e.message));
-   await desktop.goto(base+'/');
+   const openBoardHome = async p => {
+     await p.goto(base+'/',{waitUntil:'domcontentloaded'});
+     await p.waitForFunction(()=>document.getElementById('unlock-banner')?.dataset.secretTaps==='0');
+   };
+   await openBoardHome(desktop);
    await desktop.locator('#scores-add').click();
    await desktop.locator('#scores-points').fill('480');
    await desktop.locator('#scores-submit').click();
    assert.equal(await desktop.locator('#scores-name:invalid').count(),1);
    await desktop.locator('#scores-name').fill('Test Diver');
    await desktop.locator('#scores-submit').click();
-   await desktop.locator('#scores-list li.score-highlight').waitFor({timeout:6000});
+   await desktop.locator('#scores-list li.score-highlight').waitFor({timeout:15000});
    await desktop.locator('#scores-dialog [data-close]').click();
-   await mobile.goto(base+'/');
-   await mobile.waitForFunction(()=>document.querySelector('#scores-top li') && document.getElementById('unlock-banner')?.dataset.secretTaps==='0',null,{timeout:10000});
+   // Keep only one animated ocean active on the two-core browser runner.
+   await desktop.goto('about:blank');
+   await openBoardHome(mobile);
+   await mobile.waitForFunction(()=>document.querySelector('#scores-top li') && document.getElementById('unlock-banner')?.dataset.secretTaps==='0',null,{timeout:15000});
    await mobile.locator('#scores-toggle').tap();
    try {
-     await mobile.locator('#scores-list li').waitFor({timeout:10000});
+     await mobile.locator('#scores-list li').waitFor({timeout:15000});
    } catch (err) {
      console.log('Mobile board state',await mobile.evaluate(()=>({
        open:document.getElementById('scores-dialog').open,
@@ -84,9 +90,10 @@ try{
    await mobile.locator('#scores-edition').selectOption('2026-07-16');
    assert.ok(await mobile.locator('#scores-dialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
    await mobile.locator('#scores-submit').tap();
-   await mobile.locator('#scores-list li.score-highlight').waitFor({timeout:6000});
-   await desktop.reload();
-   await desktop.locator('#scores-top li:nth-child(2)').waitFor({timeout:6000});
+   await mobile.locator('#scores-list li.score-highlight').waitFor({timeout:15000});
+   await mobile.close();
+   await openBoardHome(desktop);
+   await desktop.locator('#scores-top li:nth-child(2)').waitFor({timeout:15000});
    assert.equal(await desktop.locator('#scores-top li:first-child bdi').textContent(),'Archive Diver');
    assert.match(await desktop.locator('#scores-top li:first-child small').textContent(),/Historical.*Jul 16, 2026/);
    assert.ok(await desktop.evaluate(()=>{
@@ -95,7 +102,6 @@ try{
      return rect.right<document.getElementById('intro').getBoundingClientRect().left &&
        rect.top>=0 && rect.bottom<=innerHeight && card.scrollWidth<=card.clientWidth;
    }));
-   await mobile.close();
    await desktop.close();
    checks.push('leaderboard requires a name, shares daily and historical submissions across browsers and fits desktop and phone');
  }
