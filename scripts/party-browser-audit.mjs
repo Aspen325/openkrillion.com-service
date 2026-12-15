@@ -20,6 +20,32 @@ async function client(name,viewport,isMobile=false){
 }
 async function phase(p,value){await p.waitForFunction(v=>document.body.dataset.partyPhase===v,value,{timeout:45000});}
 try{
+ // Advance an isolated page through a full banner cycle without waiting an hour.
+ const phone = await browser.newPage({viewport:{width:320,height:700},isMobile:true});
+ await phone.clock.install({time:new Date('2026-01-01T11:59:00Z')});
+ await phone.clock.pauseAt(new Date('2026-01-01T12:00:00Z'));
+ await phone.goto(base+'/about');
+ const greeting = phone.locator('#site-banner');
+ const seen = new Set();
+ for (let slot=0; slot<6; slot++) {
+   const message = await greeting.textContent();
+   assert.ok(message && !seen.has(message));
+   seen.add(message);
+   await phone.clock.fastForward(599999);
+   assert.equal(await greeting.textContent(),message);
+   await phone.clock.fastForward(1);
+ }
+ assert.equal(await greeting.textContent(),[...seen][0]);
+ await phone.clock.fastForward(50*60000);
+ await phone.clock.resume();
+ await phone.evaluate(()=>document.fonts.ready.then(()=>true));
+ await phone.waitForFunction(()=>{
+   const b=document.getElementById('site-banner');
+   return b.scrollWidth<=b.clientWidth && b.scrollHeight<=b.clientHeight &&
+     b.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().top;
+ },null,{polling:50,timeout:5000});
+ await phone.close();
+ checks.push('six ten-minute banner slots, hourly repeat and narrow phone layout');
  const home=await browser.newPage({viewport:{width:820,height:1180},hasTouch:true,reducedMotion:'reduce'});home.on('pageerror',e=>errors.push(e.message));await home.route(/\/(?:app\.mjs|style\.css)$/,route=>route.abort());await home.goto(base+'/');assert.match(await home.locator('script[src*="/app.mjs"]').getAttribute('src'),/\?v=/);assert.match(await home.locator('link[href*="/style.css"]').getAttribute('href'),/\?v=/);assert.equal(await home.locator('.home-party').getAttribute('href'),'/party.html');assert.equal(await home.locator('#mode-daily').getAttribute('aria-pressed'),'true');await home.locator('#wardrobe-btn').click();assert.ok(await home.locator('#buddy-list button:disabled').count()>0);await home.locator('#wardrobe-dialog [data-close]').click();
  const banner=home.locator('#unlock-banner .hero-word');
  await banner.scrollIntoViewIfNeeded();

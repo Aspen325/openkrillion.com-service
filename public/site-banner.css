@@ -1,5 +1,5 @@
 /* Reserve the greeting strip above every game and scrolling page. */
 body.has-site-banner{--site-banner-height:calc(30px + env(safe-area-inset-top, 0px))}
-#site-banner{position:fixed;top:var(--vv-top,0px);left:0;right:0;z-index:1000;height:var(--site-banner-height);box-sizing:border-box;padding:env(safe-area-inset-top,0px) 8px 0;border-bottom:2px solid #4de3ff;background:#101d33;color:#4de3ff;text-align:center;font:22px/28px VT323,ui-monospace,monospace;pointer-events:none}
+#site-banner{position:fixed;top:var(--vv-top,0px);left:0;right:0;z-index:1000;box-sizing:border-box;padding:calc(4px + env(safe-area-inset-top,0px)) 8px 4px;overflow-wrap:anywhere;text-wrap:balance;border-bottom:2px solid #4de3ff;background:#101d33;color:#4de3ff;text-align:center;font:clamp(17px, 3vw, 22px)/20px VT323,ui-monospace,monospace;pointer-events:none}
 body.has-site-banner #game,body.has-site-banner #mp-lobby,body.has-site-banner #mp-sidebar{top:calc(var(--vv-top,0px) + var(--site-banner-height));height:max(1px,calc(var(--vh,100dvh) - var(--site-banner-height)));bottom:auto}
 body.has-site-banner:is(.party-page,.info-page){padding-top:var(--site-banner-height)}
