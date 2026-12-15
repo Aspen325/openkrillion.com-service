@@ -95,6 +95,17 @@ function finalResults(){
 }
 function show(next){
  const previous=room;if(previous&&previous.code===next.code&&next.serverNow<previous.serverNow)return;
+ if(!room||room.code!==next.code)window.okMetric?.('Multiplayer:Entered');
+ if(next.phase!==room?.phase){
+   if(next.phase==='finished')window.okMetric?.('Multiplayer:Finished');
+   if(next.phase==='lobby')window.okMetric?.('Multiplayer:Lobby');
+   if(next.phase==='countdown' && room?.phase!=='pop'){
+     window.okMetric?.('Multiplayer:Playing');
+     if(next.players?.length)window.okMetric?.('Multiplayer:'+next.players.length+' players');
+     if(next.rated)window.okMetric?.('Multiplayer:Rated');
+     if(next.visibility==='public')window.okMetric?.('Multiplayer:Public');
+   }
+ }
  room=next;offset=room.serverNow-Date.now();
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
  $('room-note').textContent=(room.verifiedDaily?'Today’s Daily Dive · ':room.sample?'Sample question bank · ':'Random historical dive · ')+'Invite friends using the room code. Rooms expire after 2 hours.';

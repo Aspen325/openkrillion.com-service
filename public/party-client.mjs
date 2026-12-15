@@ -90,7 +90,18 @@ function drawRing(){
 }
 function show(next){
  if(room&&room.code===next.code&&(next.version<lastVersion||next.version===lastVersion&&next.serverNow<room.serverNow))return;
- const prior=room,changed=next.version!==lastVersion;room=next;lastVersion=next.version;
+ const prior=room,changed=next.version!==lastVersion;if(!room||room.code!==next.code)window.okMetric?.('Party:Entered');
+ if(next.phase!==room?.phase){
+   if(next.phase==='finished')window.okMetric?.('Party:Finished');
+   if(next.phase==='lobby')window.okMetric?.('Party:Lobby');
+   if(next.phase==='playing' && room?.phase!=='pop'){
+     window.okMetric?.('Party:Playing');
+     if(next.players?.length)window.okMetric?.('Party:'+next.players.length+' players');
+     if(next.rated)window.okMetric?.('Party:Rated');
+     if(next.visibility==='public')window.okMetric?.('Party:Public');
+   }
+ }
+ room=next;lastVersion=next.version;
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
  document.body.dataset.partyPhase=room.phase;$('lobby').hidden=room.phase!=='lobby';$('match').hidden=room.phase==='lobby';
  const rule=room.rules;$('room-rules').textContent=rule?rule.startHearts+' starting hearts · '+rule.passFloor/1000+'s min. turn · '+room.capacity+' seats · '+rule.heartPoints+' points / heart · '+rule.maxHearts+' heart cap':'';$('edit-rules').hidden=!room.host||room.quick||room.phase!=='lobby';

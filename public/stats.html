@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
+<title>OpenKrillion · Dive statistics</title>
+<style>
+*{box-sizing:border-box}body{margin:6vh auto;padding:0 5%;max-width:1240px;background:#041328;color:#eff9ff;font:16px/1.5 system-ui}
+strong{color:#63ede0;letter-spacing:.14em;font-size:13px}h1{font-size:clamp(32px,5vw,56px);letter-spacing:-.05em;margin:8px 0 24px}
+form,nav{display:flex;flex-wrap:wrap;gap:10px}input,select,button{font:inherit;border:1px solid #33536e;padding:10px 16px;border-radius:10px;color:inherit;background:#102945;max-width:100%}
+button{background:#65efdc;color:#052440;font-weight:bold;cursor:pointer}p,small{color:#a9bfd7}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:16px;margin:18px 0}
+article{background:#0b203b;border:1px solid #1b3957;border-radius:16px;padding:20px}h2{font-size:17px;margin:0 0 16px}b{font-size:34px;display:block}div.row{display:flex;justify-content:space-between;gap:8px}
+i{display:block;background:#5de4d0;height:5px;margin:6px 0 14px;border-radius:4px}article:first-child i{background:#71adff}
+</style>
+<strong>OPENKRILLION / OWNER</strong><h1>Dive statistics</h1>
+<form><input aria-label="Stats password" type="password" autocomplete="current-password" placeholder="Stats password" required><button>View statistics</button></form>
+<p role="status"></p>
+<main hidden><nav><select aria-label="Date range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><button id="refresh">Refresh</button><button id="csv">Export CSV</button><button id="exit">Lock</button></nav>
+<section id="summary"></section><section id="charts"></section>
+<p>UTC days including today. Counts represent browser events. One player can contribute multiple visits or sessions. Return intervals compare page loads on the same browser. Visible time counts pages reaching each threshold. Multiplayer counts player perspectives, including reconnects. Starts and finishes may fall on different days.</p>
+<small>Score bands are 100 points wide. Answer time starts at the end of preview. Fast loads take under 1.5 seconds, slow loads at least 4 seconds. Screen groups split at 640 and 1100 CSS pixels. Opt-outs, blockers and interrupted requests can reduce counts.</small></main>
+<script type="module">
+const $=s=>document.querySelector(s);
+let password='',rows=[],selected=[];
+function node(parent,tag,label){
+ const child=document.createElement(tag);
+ child.textContent=label;parent.append(child);return child;
+}
+function render(){
+ const since=new Date(Date.now()-86400000*(Number($('select').value)-1)).toISOString().slice(0,10);
+ selected=rows.filter(r=>r.day>=since);
+ const groups={'Page views by day':{}};
+ const add=(group,label,n)=>{const g=groups[group]??={};g[label]=(g[label]||0)+n};
+ for(const {day,metric,n} of selected){
+   const [group,label]=metric.split(':');
+   add(group,label,n);
+   if(group==='Page')add('Page views by day',day,n);
+ }
+ const total=g=>Object.values(groups[g]||{}).reduce((a,b)=>a+b,0);
+ $('#summary').replaceChildren();$('#charts').replaceChildren();
+ for(const [name,key] of [['Page views','Page'],['Solo starts','Started'],['Solo finishes','Completed']]){
+   const card=node($('#summary'),'article',name);node(card,'b',total(key).toLocaleString());
+ }
+ for(const [key,values] of Object.entries(groups)){
+   const card=node($('#charts'),'article','');
+   node(card,'h2',({Visit:'Time since previous visit',Time:'Answer speed',Round:'Rounds scored',Active:'Visible time',Score:'Score distribution',Problem:'Errors & interruptions',Party:'Puffer Party',Screen:'Screen width',Tier:'Answer rarity',Feature:'Feature use',Load:'Page load speed',Page:'Pages'})[key]||key);
+   const max=Math.max(...Object.values(values));
+   if(!max)node(card,'small','No page views in this range.');
+   for(const [label,n] of Object.entries(values).sort(([a],[b])=>key==='Page views by day'?b.localeCompare(a):a.localeCompare(b,'en',{numeric:true}))){
+     const line=node(card,'div',key==='Score'&&label!=='700'?Number(label)+'–'+(Number(label)+99):label);
+     line.className='row';node(line,'span',n.toLocaleString());
+     node(card,'i','').style.width=(100*n/max)+'%';
+   }
+ }
+}
+async function refresh(){
+ $('p').textContent='Loading…';
+ try{
+   const res=await fetch('/api/metrics',{headers:{Authorization:'Bearer '+password},cache:'no-store'});
+   if(!res.ok)throw Error(res.status===401?'Check the stats password.':'Statistics unavailable.');
+   rows=await res.json();render();$('main').hidden=false;$('form').hidden=true;$('form').style.display='none';
+   $('p').textContent='Updated '+new Date().toLocaleTimeString();
+ }catch(e){$('p').textContent=e.message}
+}
+$('form').onsubmit=e=>{e.preventDefault();password=$('input').value;$('input').value='';refresh()};
+$('#exit').onclick=()=>location.reload();
+$('#refresh').onclick=refresh;$('select').onchange=render;
+$('#csv').onclick=()=>{
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob(['day,metric,count\n',...selected.map(r=>[r.day,r.metric,r.n].join(',')+'\n')],{type:'text/csv'}));
+ a.download='openkrillion-stats.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+</script></html>

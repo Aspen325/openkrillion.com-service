@@ -11,6 +11,7 @@
     }
   },
   "rewrites": [
+    {"source":"/api/metrics","destination":"/api/index?__ok_route=%2Fapi%2Fmetrics"},
     {
       "source": "/",
       "destination": "/api/index?__ok_route=%2F"

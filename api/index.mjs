@@ -1,3 +1,4 @@
+import { metrics } from '../src/metrics.mjs';
 import worker from '../src/worker.mjs';
 import { createTursoDatabase } from '../src/vercel-db.mjs';
 
@@ -36,6 +37,7 @@ export default {
       try { env.DB = db(); }
       catch { return Response.json({error:'Connect a Turso database to this Vercel project.'},{status:503,headers:{'Cache-Control':'no-store'}}); }
     }
+    if(path==='/api/metrics') return metrics(request,env.DB,process.env.STATS_PASSWORD);
     return worker.fetch(request,env,{});
   }
 };

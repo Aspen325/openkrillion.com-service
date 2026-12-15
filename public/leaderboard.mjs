@@ -121,6 +121,7 @@ form.addEventListener('submit', async event => {
   el('submit').textContent = 'POSTING…';
   try {
     const posted = await request('', {name, runId:button.dataset.runId});
+    window.okMetric?.('Feature:Posted');
     markPosted(button);
     if (token===version && dialog.open) {
       if (posted.page) void refreshTop();
