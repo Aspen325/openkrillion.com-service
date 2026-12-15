@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 
 const valid = /^(?:Page:(?:Home|Party|Multiplayer|About|Privacy)|Screen:(?:Small|Medium|Large)|Visit:(?:First|Same day|Next day|Within week|Later)|Load:(?:Fast|Moderate|Slow)|Active:(?:30s|2m|5m|10m|20m)|Problem:(?:Script|Promise|API|Offline)|Feature:(?:Guide|Copied|Logbook|Wardrobe|Review|Posted|Rejected|Correction|Confirmed|Timeout|Resume|Menu|Pause|Settings)|(?:Started|Completed):(?:daily|practice|historical)|Round:[1-7]|Tier:(?:miss|plankton|tooclever|rare|deepcut|evil|krillion|other|schooler)|Score:[0-7]00|Time:(?:0-5s|5-10s|10-20s|20s\+)|(?:Party|Multiplayer):(?:Entered|Finished|Playing|Lobby|Rated|Public|[1-9][0-9]? players))$/;
 const schema = 'CREATE TABLE IF NOT EXISTS site_totals(day TEXT, metric TEXT, n INTEGER NOT NULL, PRIMARY KEY(day,metric)) WITHOUT ROWID';
-const presence = 'CREATE TABLE IF NOT EXISTS live_play (visitor TEXT PRIMARY KEY, mode TEXT NOT NULL, room TEXT NOT NULL, seen INTEGER NOT NULL) WITHOUT ROWID';
+export const presence = 'CREATE TABLE IF NOT EXISTS live_play (visitor TEXT PRIMARY KEY, mode TEXT NOT NULL, room TEXT NOT NULL, seen INTEGER NOT NULL) WITHOUT ROWID';
 const purge = "DELETE FROM live_play WHERE seen<=unixepoch()-50";
 const solo = ['Daily','Historical','Practice','Browsing','Results','Paused'];
 const shared = ['Party','Multiplayer','Party lobby','Multiplayer lobby'];

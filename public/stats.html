@@ -95,10 +95,21 @@ async function adminRooms(id){
   $('#roomKey').hidden=true;$('#lockRooms').hidden=false;
   $('#unlockRooms').textContent='Refresh rooms';
   box.replaceChildren();
-  message.textContent=data.length?'Updated '+new Date().toLocaleTimeString()+' · refreshes every 15 seconds':'No open rooms or matches.';
-  for(const r of data){
-    const label=(r.mode==='party'?'Puffer Party':'Multiplayer')+' · '+r.visibility+' · '+(r.phase==='lobby'?'waiting':'playing');
-    const card=node(box,'div','');
+  message.textContent=data.length?'Updated '+new Date().toLocaleTimeString()+' · refreshes every 15 seconds':'No recent rooms.';
+  for(const [key,title,description] of [
+    ['playing','Playing now','In progress with at least one visible game tab reporting in the last 50 seconds.'],
+    ['waiting','Waiting to start','Lobbies with recent activity.'],
+    ['earlier','Earlier rooms','Finished or no recent signal. Opt-outs can hide activity. Rooms expire two hours after opening.']
+  ]){
+    const rows=data.filter(r=>r.group===key);
+    const panel=node(box,'article','');
+    panel.style.cssText='margin-top:18px;'+(key==='playing'?'border-color:#65efdc;background:#0b303f':'');
+    node(panel,'h2',title+' · '+rows.length);
+    node(panel,'small',description);
+    for(const r of rows){
+    const status=r.phase==='finished'?'Finished':key==='earlier'?'Inactive':r.phase==='lobby'?'Waiting':'Playing';
+    const label=(r.mode==='party'?'Puffer Party':'Multiplayer')+' · '+r.visibility+' · '+status;
+    const card=node(panel,'div','');
     card.style.cssText='border-top:1px solid #33536e;margin-top:16px;padding-top:12px';
     const line=pair(card,label,r.seats+'/'+r.capacity);
     line.style.flexWrap='wrap';
@@ -110,6 +121,7 @@ async function adminRooms(id){
       chip.style.cssText='background:#163858;padding:4px 10px;border-radius:8px;overflow-wrap:anywhere';
     }
     if(r.id)node(card,'button','Join as admin').onclick=()=>adminRooms(r.id);
+    }
   }
  }catch(err){
   if(version!==roomVersion)return;

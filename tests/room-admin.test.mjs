@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
@@ -5,14 +6,14 @@ import {roomAdmin} from '../src/room-admin.mjs';
 
 test('admins see current rosters and can only enter eligible private lobbies',async()=>{
  const db=new DatabaseSync(':memory:');
- db.exec('CREATE TABLE party_rooms(code,state,expires_at);CREATE TABLE mp_rooms(code,starts_at,expires_at);CREATE TABLE mp_members(code,player,name)');
+ db.exec('CREATE TABLE party_rooms(code,state,expires_at);CREATE TABLE mp_rooms(code,starts_at,expires_at);CREATE TABLE mp_members(code,player,name,joined_at)');
  const until=Date.now()+7200000;
  for(const [code,extra] of [['ABCDEFGH',{}],['PUB',{visibility:'public'}],['FULL',{capacity:1}],['LIVE',{phase:'playing'}],['RATED',{rated:true}],['OVER',{phase:'finished'}],['PUBLICLIVE',{phase:'pop',visibility:'public'}]]){
   db.prepare('INSERT INTO party_rooms VALUES(?,?,?)').run(code,JSON.stringify({phase:'lobby',visibility:'private',capacity:6,players:[{seen:Date.now(),name:'<Diver>',id:'hidden-id'}],...extra}),until);
  }
  db.prepare('INSERT INTO mp_rooms VALUES(?,NULL,?)').run('JKLMPQRS',until);
- db.exec("INSERT INTO mp_members VALUES('JKLMPQRS','host','Sam')");
- const env={DB:{prepare:sql=>({bind:(...args)=>({all:()=>({results:db.prepare(sql).all(...args)})})})}};
+ db.prepare("INSERT INTO mp_members VALUES('JKLMPQRS','host','Sam',?)").run(Date.now());
+ const env={DB:{prepare:sql=>({run:()=>db.prepare(sql).run(),all:()=>({results:db.prepare(sql).all()}),bind:(...args)=>({all:()=>({results:db.prepare(sql).all(...args)})})})}};
  let joined;
  const worker={async fetch(request,context){
    assert.ok(context.ROOM_ADMIN_JOIN);
@@ -26,7 +27,16 @@ test('admins see current rosters and can only enter eligible private lobbies',as
  }),env,'secret',worker);
  assert.equal((await call(null,'wrong')).status,401);
  const list=await (await call()).json();
- assert.equal(list.length,7);
+ assert.equal(list.length,8);
+ assert.equal(list.filter(r=>r.group==='earlier').length,3);
+ assert.equal(list.find(r=>r.phase==='finished').group,'earlier');
+ function pulse(mode,code){
+  db.prepare("INSERT OR REPLACE INTO live_play VALUES(?,?,?,unixepoch())").run(mode,mode,createHash('sha256').update(code).digest('hex').slice(0,32));
+ }
+ pulse('Party','LIVE');
+ assert.equal((await (await call()).json()).filter(r=>r.group==='playing').length,1);
+ db.exec('UPDATE live_play SET seen=unixepoch()-51');
+ assert.equal((await (await call()).json()).filter(r=>r.group==='playing').length,0);
  assert.equal(list.filter(r=>r.id).length,2);
  assert.deepEqual(list.find(r=>r.mode==='multiplayer').names,['Sam']);
  assert.deepEqual(list.find(r=>r.visibility==='public'&&r.phase==='pop').names,['<Diver>']);
@@ -42,9 +52,11 @@ test('admins see current rosters and can only enter eligible private lobbies',as
   assert.equal(joined.code,row.mode==='party'?'ABCDEFGH':'JKLMPQRS');
  }
  db.prepare('UPDATE mp_rooms SET starts_at=?').run(Date.now());
+ pulse('Multiplayer','JKLMPQRS');
+ assert.equal((await (await call()).json()).find(r=>r.mode==='multiplayer').group,'playing');
  assert.deepEqual((await (await call()).json()).find(r=>r.mode==='multiplayer').names,['Sam']);
  db.exec('UPDATE mp_rooms SET starts_at=1');
- assert.ok(!(await (await call()).json()).some(r=>r.mode==='multiplayer'));
+ assert.equal((await (await call()).json()).find(r=>r.mode==='multiplayer').group,'earlier');
  assert.equal((await call(list.find(r=>r.mode==='multiplayer').id)).status,409);
  db.close();
 });
