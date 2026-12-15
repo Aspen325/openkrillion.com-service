@@ -15,6 +15,30 @@ if(choice){
 // Production builds also run the browser audit on a local loopback server.
 // Never inject tracking into automated browsers or local development.
 if (enabled && process.env.VERCEL_ENV === 'production' && !navigator.webdriver && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+  // A browser shares one short-lived slot across tabs. Only the visible page refreshes it.
+  let previous='',pending=false;
+  const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+  async function pulse(force=false){
+    if(document.hidden||pending||!window.okPlay)return;
+    pending=true;
+    try{
+      const [mode,code]=window.okPlay();
+      if(!force && previous===mode+code)return;
+      const now=Date.now();
+      let slot=JSON.parse(localStorage.getItem('ok:live')||'null');
+      if(!slot||now-slot.time>60000)slot={id:hex(crypto.getRandomValues(new Uint8Array(16)))};
+      localStorage.setItem('ok:live',JSON.stringify({id:slot.id,time:now}));
+      const room=code?hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))).slice(0,16)):'';
+      const res=await fetch('/api/metrics',{method:'POST',headers:{'Content-Type':'application/json'},
+        credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7000),
+        body:JSON.stringify({visitor:slot.id,mode,room})});
+      if(res.ok)previous=mode+code;
+    }catch{}finally{pending=false}
+  }
+  let ticks=0;
+  setInterval(()=>pulse(++ticks%10===0),2000);
+  document.addEventListener('visibilitychange',()=>pulse(true));
+  addEventListener('pageshow',()=>pulse(true));
   const queue=[];
   let timer;
   function flush(){

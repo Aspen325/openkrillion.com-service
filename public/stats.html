@@ -9,12 +9,22 @@ form,nav{display:flex;flex-wrap:wrap;gap:10px}input,select,button{font:inherit;b
 button{background:#65efdc;color:#052440;font-weight:bold;cursor:pointer}p,small{color:#a9bfd7}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:16px;margin:18px 0}
 article{background:#0b203b;border:1px solid #1b3957;border-radius:16px;padding:20px}h2{font-size:17px;margin:0 0 16px}b{font-size:34px;display:block}div.row{display:flex;justify-content:space-between;gap:8px}
 i{display:block;background:#5de4d0;height:5px;margin:6px 0 14px;border-radius:4px}article:first-child i{background:#71adff}
+#live{margin:24px 0 32px}#live section{margin:12px 0}#live h2{margin-bottom:6px}
+#live a{color:#65efdc;font-weight:bold}#live .row{border-top:1px solid #24415b;padding:9px 0}
+#live b{color:#65efdc}#live small{display:block}#stamp{color:#a8cff3}
 </style>
 <strong>OPENKRILLION / OWNER</strong><h1>Dive statistics</h1>
 <form><input aria-label="Stats password" type="password" autocomplete="current-password" placeholder="Stats password" required><button>View statistics</button></form>
 <p role="status"></p>
-<main hidden><nav><select aria-label="Date range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><button id="refresh">Refresh</button><button id="csv">Export CSV</button><button id="exit">Lock</button></nav>
-<section id="summary"></section><section id="charts"></section>
+<main hidden><div id="live">
+<strong>RIGHT NOW</strong> <small id="stamp">Connecting…</small>
+<section id="numbers"></section><section><article><h2>Playing by mode</h2><div id="modes"></div></article>
+<article><h2>Groups playing together</h2><div id="groups"></div></article></section>
+<article><h2>Open Puffer Party lobbies</h2><div id="rooms"></div>
+<small>Open a public lobby, enter your nickname and press Join. Rated, private, full and in-progress games are excluded.</small></article>
+<small>Estimates from visible game tabs seen in the last 50 seconds. One slot per browser. Opt-outs and older tabs can reduce counts. The public lobby list uses the game’s own roster.</small>
+</div><strong>HISTORY</strong><nav><select aria-label="Date range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><button id="refresh">Refresh</button><button id="csv">Export CSV</button><button id="exit">Lock</button></nav>
+<section id="mix"></section><section id="summary"></section><section id="charts"></section>
 <p>UTC days including today. Counts represent browser events. One player can contribute multiple visits or sessions. Return intervals compare page loads on the same browser. Visible time counts pages reaching each threshold. Multiplayer counts player perspectives, including reconnects. Starts and finishes may fall on different days.</p>
 <small>Score bands are 100 points wide. Answer time starts at the end of preview. Fast loads take under 1.5 seconds, slow loads at least 4 seconds. Screen groups split at 640 and 1100 CSS pixels. Opt-outs, blockers and interrupted requests can reduce counts.</small></main>
 <script type="module">
@@ -35,6 +45,14 @@ function render(){
    if(group==='Page')add('Page views by day',day,n);
  }
  const total=g=>Object.values(groups[g]||{}).reduce((a,b)=>a+b,0);
+ $('#mix').replaceChildren();
+ const mix=node($('#mix'),'article','');node(mix,'h2','Games played · player starts');
+ const plays=[['Daily Dive',groups.Started?.daily],['Historical',groups.Started?.historical],['Practice',groups.Started?.practice],['Puffer Party',groups.Party?.Playing],['Multiplayer',groups.Multiplayer?.Playing]];
+ const all=plays.reduce((sum,[,n])=>sum+(n||0),0);
+ for(const [label,n=0] of plays){
+   pair(mix,label,n+' · '+Math.round(100*n/(all||1))+'%');
+   node(mix,'i','').style.width=(100*n/(all||1))+'%';
+ }
  $('#summary').replaceChildren();$('#charts').replaceChildren();
  for(const [name,key] of [['Page views','Page'],['Solo starts','Started'],['Solo finishes','Completed']]){
    const card=node($('#summary'),'article',name);node(card,'b',total(key).toLocaleString());
@@ -51,12 +69,59 @@ function render(){
    }
  }
 }
+function pair(container,label,value){
+ const line=node(container,'div',label);line.className='row';node(line,'span',value);return line;
+}
+let loading=false;
+async function updateLive(){
+ if(!password||loading||document.hidden)return;
+ loading=true;
+ const get=async(url,headers={})=>{
+   const response=await fetch(url,{cache:'no-store',headers,signal:AbortSignal.timeout(8500)});
+   if(!response.ok)throw Error('Unavailable');
+   return response.json();
+ };
+ try{
+ const [activity,directory]=await Promise.allSettled([get('/api/metrics?live=1',{Authorization:'Bearer '+password}),get('/api/party/rooms')]);
+ for(const id of ['numbers','modes','groups','rooms'])$('#'+id).replaceChildren();
+ if(activity.status==='fulfilled'){
+   const data=activity.value;
+   const count=mode=>data.filter(r=>r.mode===mode).reduce((s,r)=>s+r.n,0);
+   const modes=['Daily','Historical','Practice','Party','Multiplayer'];
+   const playing=modes.reduce((s,m)=>s+count(m),0);
+   const together=data.filter(r=>['Party','Multiplayer'].includes(r.mode)&&r.n>=2);
+   const waiting=count('Party lobby')+count('Multiplayer lobby');
+   for(const [label,value] of [['Playing now',playing],['Playing in groups',together.reduce((s,r)=>s+r.n,0)],['Waiting in rooms',waiting]]){
+     node(node($('#numbers'),'article',label),'b',value);
+   }
+   for(const mode of modes)pair($('#modes'),mode==='Party'?'Puffer Party':mode==='Daily'?'Daily Dive':mode,count(mode));
+   node($('#modes'),'small',count('Browsing')+' browsing · '+count('Paused')+' paused · '+count('Results')+' viewing results');
+   const sizes=new Map();
+   for(const r of together){
+     const key=(r.mode==='Party'?'Puffer Party':r.mode)+' · '+r.n+' players';
+     sizes.set(key,(sizes.get(key)||0)+1);
+   }
+   for(const [label,n] of sizes)pair($('#groups'),label,n===1?'1 game':n+' games');
+   if(!sizes.size)node($('#groups'),'small','No groups with two or more active browsers.');
+   node($('#groups'),'small','Waiting · Puffer Party '+count('Party lobby')+' · Multiplayer '+count('Multiplayer lobby'));
+   $('#stamp').textContent='Updated '+new Date().toLocaleTimeString()+' · every 10 seconds';
+ }else $('#stamp').textContent='Live counts unavailable. Retrying…';
+ const rooms=directory.value?.rooms;
+ if(!rooms?.length)$('#rooms').textContent=rooms?'No public seats available right now.':'Lobby directory unavailable.';
+ for(const r of rooms||[]){
+   const row=pair($('#rooms'),r.host+' · '+r.count+'/'+r.capacity,'');
+   const a=node(row,'a','Join lobby ↗');a.href='/party.html?room='+encodeURIComponent(r.code);a.target='_blank';a.rel='noopener noreferrer';
+ }
+ }finally{loading=false}
+}
+setInterval(()=>{if(!$('main').hidden)updateLive()},10000);
+document.addEventListener('visibilitychange',()=>{if(!$('main').hidden)updateLive()});
 async function refresh(){
  $('p').textContent='Loading…';
  try{
    const res=await fetch('/api/metrics',{headers:{Authorization:'Bearer '+password},cache:'no-store'});
    if(!res.ok)throw Error(res.status===401?'Check the stats password.':'Statistics unavailable.');
-   rows=await res.json();render();$('main').hidden=false;$('form').hidden=true;$('form').style.display='none';
+   rows=await res.json();render();updateLive();$('main').hidden=false;$('form').hidden=true;$('form').style.display='none';
    $('p').textContent='Updated '+new Date().toLocaleTimeString();
  }catch(e){$('p').textContent=e.message}
 }

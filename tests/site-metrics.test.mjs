@@ -19,5 +19,16 @@ test('daily totals reject arbitrary fields and protect reads',async()=>{
  const rows=await (await send(undefined,'test-key')).json();
  assert.equal(rows.length,4);
  assert.equal(rows.find(row=>row.metric==='Page:Home').n,2);
+ const live=async(token='test-key')=>metrics(new Request('https://example.org/api/metrics?live=1',{headers:{authorization:'Bearer '+token}}),db,'test-key');
+ assert.equal((await live('invalid')).status,401);
+ const sample={visitor:'a'.repeat(32),mode:'Daily',room:''};
+ assert.equal((await send(sample)).status,200);
+ assert.equal((await send({...sample,mode:'Party',room:'ABCD1234'})).status,400);
+ const party={...sample,mode:'Party',room:'b'.repeat(32)};
+ await send(party);
+ await send({...party,visitor:'c'.repeat(32)});
+ assert.deepEqual(await (await live()).json(),[{mode:'Party',n:2}]);
+ sql.exec('UPDATE live_play SET seen=unixepoch()-51');
+ assert.deepEqual(await (await live()).json(),[]);
  sql.close();
 });

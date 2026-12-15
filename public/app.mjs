@@ -306,3 +306,6 @@ async function loadHistoricalOptions(){
 // An open menu updates after midnight or when another tab completes the daily.
 function checkDaily(){if(phase==='intro'&&!busy&&today)void refreshDaily().catch(()=>{});}
 setInterval(checkDaily,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDaily()});
+
+window.okPlay=()=>[phase==='intro'?'Browsing':phase==='done'?'Results':paused?'Paused':
+  game?.mode==='daily'?'Daily':game?.originalDate?'Historical':'Practice',''];

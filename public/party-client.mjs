@@ -183,3 +183,6 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.hre
 })();
 
 installViewport({onChange:m=>{if(m.keyboard&&[$('answer'),$('chat-message')].includes(document.activeElement))requestAnimationFrame(()=>{const input=document.activeElement;if(![$('answer'),$('chat-message')].includes(input))return;const r=input.getBoundingClientRect();if(r.bottom>m.top+m.height-8||r.top<m.top)input.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})})}});
+
+window.okPlay=()=>!room?['Browsing','']:room.phase==='finished'?['Results','']:
+  [room.phase==='lobby'?'Party lobby':'Party',room.code];

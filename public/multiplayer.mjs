@@ -194,3 +194,6 @@ async function refreshMultiplayerDaily(){
  }catch{option.disabled=true;$('mp-daily-status').textContent='Daily availability could not be checked. Random historical rooms are available.';}
 }
 void refreshMultiplayerDaily();setInterval(refreshMultiplayerDaily,30000);
+
+window.okPlay=()=>!room?['Browsing','']:room.phase==='finished'?['Results','']:
+  [room.phase==='lobby'?'Multiplayer lobby':'Multiplayer',room.code];
