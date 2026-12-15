@@ -1,3 +1,4 @@
+import {clock, MAX_PLAYERS} from './multiplayer.mjs';
 import {createHmac,timingSafeEqual} from 'node:crypto';
 
 export async function roomAdmin(req,env,key,worker){
@@ -11,24 +12,31 @@ export async function roomAdmin(req,env,key,worker){
  const now=Date.now(),db=env.DB;
  const [party,mp]=await Promise.all([
    db.prepare(`SELECT code,expires_at,json_extract(state,'$.capacity') AS capacity,
-    (SELECT count(*) FROM json_each(state,'$.players') WHERE coalesce(json_extract(value,'$.seen'),?)>?) AS seats
-    FROM party_rooms WHERE expires_at>? AND json_extract(state,'$.phase')='lobby'
-    AND json_extract(state,'$.visibility')='private' AND NOT coalesce(json_extract(state,'$.rated'),0)
-    ORDER BY expires_at DESC LIMIT 100`).bind(now,now-90000,now).all(),
-   db.prepare(`SELECT r.code,r.expires_at,12 AS capacity,count(m.player) AS seats
-    FROM mp_rooms r JOIN mp_members m ON r.code=m.code WHERE r.expires_at>? AND r.starts_at IS NULL
-    GROUP BY r.code,r.expires_at ORDER BY r.expires_at DESC LIMIT 100`).bind(now).all()
+    json_extract(state,'$.phase') AS phase,json_extract(state,'$.visibility') AS visibility,
+    json_extract(state,'$.rated') AS rated,
+    (SELECT json_group_array(json_extract(value,'$.name')) FROM json_each(state,'$.players')
+      WHERE json_extract(state,'$.phase')!='lobby' OR coalesce(json_extract(value,'$.seen'),?)>?) AS names
+    FROM party_rooms WHERE expires_at>? AND json_extract(state,'$.phase') IN ('lobby','playing','pop')
+    ORDER BY expires_at DESC`).bind(now,now-90000,now).all(),
+   db.prepare(`SELECT r.code,r.expires_at,r.starts_at,json_group_array(m.name) AS names
+    FROM mp_rooms r JOIN mp_members m ON r.code=m.code WHERE r.expires_at>?
+    GROUP BY r.code,r.expires_at,r.starts_at ORDER BY r.expires_at DESC`).bind(now).all()
  ]);
  const rooms=[];
  for(const [mode,list] of [['party',party],['multiplayer',mp]])for(const row of list.results){
-   const capacity=row.capacity||16;
-   if(row.seats<1||row.seats>=capacity)continue;
-   const id=createHmac('sha256',key).update(mode+':'+row.code+':'+row.expires_at).digest('hex');
-   rooms.push({id,mode,code:row.code,seats:row.seats,capacity,created:row.expires_at-7200000});
+   const phase=mode==='party'?row.phase:clock(row.starts_at,now).phase;
+   if(phase==='finished')continue;
+   const names=JSON.parse(row.names).map(name=>typeof name==='string'?name:'Diver');
+   if(!names.length)continue;
+   const capacity=mode==='party'?row.capacity||16:MAX_PLAYERS;
+   const visibility=mode==='multiplayer'?'private':row.rated?'rated':row.visibility;
+   const joinable=phase==='lobby'&&visibility==='private'&&names.length<capacity;
+   const id=joinable?createHmac('sha256',key).update(mode+':'+row.code+':'+row.expires_at).digest('hex'):null;
+   rooms.push({id,mode,code:row.code,seats:names.length,names,capacity,visibility,phase,created:row.expires_at-7200000});
  }
  if(req.method==='GET')return reply(200,rooms.map(({code,...info})=>info));
  const data=await req.json().catch(()=>null);
- const target=rooms.find(r=>r.id===data?.id);
+ const target=rooms.find(r=>r.id&&r.id===data?.id);
  if(!target)return reply(409,{error:'Lobby unavailable. Refresh the list.'});
  const headers=new Headers(req.headers);
  for(const name of ['authorization','content-length','transfer-encoding'])headers.delete(name);
