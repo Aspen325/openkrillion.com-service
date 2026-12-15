@@ -23,7 +23,13 @@ i{display:block;background:#5de4d0;height:5px;margin:6px 0 14px;border-radius:4p
 <article><h2>Open Puffer Party lobbies</h2><div id="rooms"></div>
 <small>Open a public lobby, enter your nickname and press Join. Rated, private, full and in-progress games are excluded.</small></article>
 <small>Estimates from visible game tabs seen in the last 50 seconds. One slot per browser. Opt-outs and older tabs can reduce counts. The public lobby list uses the game’s own roster.</small>
-</div><strong>HISTORY</strong><nav><select aria-label="Date range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><button id="refresh">Refresh</button><button id="csv">Export CSV</button><button id="exit">Lock</button></nav>
+</div>
+<article><h2>Private lobbies · Admin</h2>
+<small>Join an open seat as OpenKrillion Admin. Other players will see you in the roster. Only waiting rooms are listed.</small>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:12px 0"><input id="roomKey" type="password" aria-label="Room admin password" placeholder="Room admin password" autocomplete="off">
+<button id="unlockRooms">Show rooms</button><button id="lockRooms" hidden>Hide rooms</button></div>
+<small id="roomMessage" role="status"></small><div id="privateList"></div></article><br>
+<strong>HISTORY</strong><nav><select aria-label="Date range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><button id="refresh">Refresh</button><button id="csv">Export CSV</button><button id="exit">Lock</button></nav>
 <section id="mix"></section><section id="summary"></section><section id="charts"></section>
 <p>UTC days including today. Counts represent browser events. One player can contribute multiple visits or sessions. Return intervals compare page loads on the same browser. Visible time counts pages reaching each threshold. Multiplayer counts player perspectives, including reconnects. Starts and finishes may fall on different days.</p>
 <small>Score bands are 100 points wide. Answer time starts at the end of preview. Fast loads take under 1.5 seconds, slow loads at least 4 seconds. Screen groups split at 640 and 1100 CSS pixels. Opt-outs, blockers and interrupted requests can reduce counts.</small></main>
@@ -72,6 +78,46 @@ function render(){
 function pair(container,label,value){
  const line=node(container,'div',label);line.className='row';node(line,'span',value);return line;
 }
+let roomKey='',joining=false,roomVersion=0;
+async function adminRooms(id){
+ if(joining||!roomKey)return;
+ const version=++roomVersion;
+ joining=!!id;
+ const message=$('#roomMessage'),box=$('#privateList');
+ try{
+  const res=await fetch('/api/metrics?rooms=1',{method:id?'POST':'GET',cache:'no-store',
+    headers:{Authorization:'Bearer '+roomKey,'Content-Type':'application/json'},
+    body:id?JSON.stringify({id}):undefined,signal:AbortSignal.timeout(12000)});
+  const data=await res.json();
+  if(version!==roomVersion)return;
+  if(!res.ok)throw Error(data.error||'Room access failed.');
+  if(id){location.assign(data.path);return}
+  $('#roomKey').hidden=true;$('#lockRooms').hidden=false;
+  $('#unlockRooms').textContent='Refresh rooms';
+  box.replaceChildren();
+  message.textContent=data.length?'Choose a lobby below.':'No private lobbies with open seats.';
+  for(const r of data){
+    const label=(r.mode==='party'?'Puffer Party':'Multiplayer')+' · '+r.seats+'/'+r.capacity+' · opened '+new Date(r.created).toLocaleTimeString();
+    const line=pair(box,label,'');
+    line.style.cssText='display:flex;align-items:center;margin-top:12px;flex-wrap:wrap';
+    node(line,'button','Join as admin').onclick=()=>adminRooms(r.id);
+  }
+ }catch(err){
+  if(version!==roomVersion)return;
+  message.textContent=err.message;
+  if(!id){box.replaceChildren();roomKey='';$('#roomKey').hidden=false;$('#unlockRooms').textContent='Show rooms'}
+ }finally{joining=false}
+}
+$('#unlockRooms').onclick=()=>{
+ if(!$('#roomKey').hidden){roomKey=$('#roomKey').value.trim();$('#roomKey').value=''}
+ if(roomKey)adminRooms();else $('#roomMessage').textContent='Enter the room admin password.';
+};
+$('#roomKey').onkeydown=e=>{if(e.key==='Enter')$('#unlockRooms').click()};
+$('#lockRooms').onclick=()=>{
+ roomVersion++;roomKey='';$('#roomKey').value='';$('#roomKey').hidden=false;$('#lockRooms').hidden=true;
+ $('#privateList').replaceChildren();$('#roomMessage').textContent='';$('#unlockRooms').textContent='Show rooms';
+};
+setInterval(()=>{if(roomKey&&!document.hidden&&!$('#lockRooms').hidden&&!joining)adminRooms()},15000);
 let loading=false;
 async function updateLive(){
  if(!password||loading||document.hidden)return;

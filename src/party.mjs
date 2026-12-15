@@ -54,7 +54,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
   const time=now(),rows=await listLobbies(db,time);
   return json({rooms:rows.map(({s})=>{const players=s.players.filter(p=>active(p,time));return {code:s.code,host:players.find(p=>p.id===s.host)?.name||players[0]?.name||'',count:players.length,capacity:capacity(s),quick:!!s.quick}}).filter(r=>r.count>0&&r.count<r.capacity).slice(0,40)});
  }
- const id=player||crypto.randomUUID(),name=cleanName(data.name);
+ const id=player||crypto.randomUUID(),name=env.ROOM_ADMIN_JOIN?'OpenKrillion Admin':cleanName(data.name).replace(/^OpenKrillion Admin$/i,'Diver');
  if(action==='create'||action==='quick'||action==='rated'){
   if(!name)return fail('Enter a display name.');
   const rated=action==='rated',quick=action==='quick'||rated,publicRoom=!rated&&(quick||data.visibility==='public');
@@ -108,6 +108,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
    if(removed){if(!s.players.length)return fail('Room expired.',404);if(!await save(db,code,row.version,s))continue;continue}
   }
   let index=s.players.findIndex(p=>p.id===id);
+  if(env.ROOM_ADMIN_JOIN&&(s.visibility!=='private'||s.rated||s.phase!=='lobby'||index>=0))return fail('Lobby changed or you already have a seat.',409);
   if(index<0&&action!=='join')return fail('Join the room first.',403);
   if(index<0&&action==='join'){
    if(s.rated)return fail('Rated rooms are only available through matchmaking.',403);

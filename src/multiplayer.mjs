@@ -64,7 +64,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
   try{const raw=await request.text();if(raw.length>2000)return fail('Request too large.',413);data=JSON.parse(raw);}
   catch{return fail('Invalid request.');}
   if(!data||typeof data!=='object'||Array.isArray(data))return fail('Invalid request.');
-  const id=player||crypto.randomUUID(),name=cleanName(data.name),code=cleanCode(data.code);
+  const id=player||crypto.randomUUID(),name=env.ROOM_ADMIN_JOIN?'OpenKrillion Admin':cleanName(data.name).replace(/^OpenKrillion Admin$/i,'Diver'),code=cleanCode(data.code);
   if(path==='/api/multiplayer/create'){
     if(!name)return fail('Enter a display name.');
     const selection=data.edition==='daily'?'daily':'random';
@@ -85,6 +85,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
   const room=await getRoom(db,code);
   if(!room||room.expires_at<=now())return fail('Room not found or expired.',404);
   if(path==='/api/multiplayer/join'){
+    if(env.ROOM_ADMIN_JOIN&&await getMember(db,code,id))return fail('You already have a seat.',409);
     if(!await getMember(db,code,id)){
       if(!name)return fail('Enter a display name.');
       // A single conditional insert enforces capacity and prevents joining after start.

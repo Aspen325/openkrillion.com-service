@@ -197,3 +197,11 @@ void refreshMultiplayerDaily();setInterval(refreshMultiplayerDaily,30000);
 
 window.okPlay=()=>!room?['Browsing','']:room.phase==='finished'?['Results','']:
   [room.phase==='lobby'?'Multiplayer lobby':'Multiplayer',room.code];
+
+if($('code').value){
+ const initial=epoch;
+ fetch('/api/multiplayer/status?code='+encodeURIComponent($('code').value),{cache:'no-store'})
+  .then(res=>res.ok?res.json():null).then(next=>{
+   if(next&&!busy&&!room&&initial===epoch){show(next);beginPolling()}
+  }).catch(()=>{});
+}
