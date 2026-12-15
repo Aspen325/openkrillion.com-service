@@ -1,10 +1,29 @@
 import { mkdir, writeFile, copyFile, readFile } from 'node:fs/promises';
 import sharp from 'sharp';
+import { build } from 'esbuild';
 import { shrimp, fish, squid, angler } from './pixel-art.mjs';
 import { siClaude, siPerplexity, siGooglegemini } from 'simple-icons';
 import { documents } from '../src/docs.mjs';
 import { SITE } from '../src/config.mjs';
 import { homePage } from '../src/html.mjs';
+
+// Only the public analytics settings belong in the browser bundle.
+const { VERCEL_ENV, VERCEL_OBSERVABILITY_CLIENT_CONFIG } = process.env;
+let analytics;
+try {
+  analytics = JSON.parse(VERCEL_OBSERVABILITY_CLIENT_CONFIG || '{}')?.analytics;
+} catch {
+  console.warn('Invalid Vercel client configuration. Using default analytics paths.');
+}
+await build({
+  entryPoints: ['src/site-analytics.mjs'],
+  outfile: 'public/site-analytics.mjs',
+  format: 'esm', bundle: true, minify: true,
+  define: {
+    'process.env.VERCEL_ENV': JSON.stringify(VERCEL_ENV || ''),
+    'VERCEL_ANALYTICS_OPTIONS': JSON.stringify(analytics || {}),
+  },
+});
 
 await mkdir('public/assets',{recursive:true});
 const sprite=shrimp();
