@@ -61,17 +61,29 @@ try{
    await desktop.locator('#scores-list li.score-highlight').waitFor({timeout:6000});
    await desktop.locator('#scores-dialog [data-close]').click();
    await mobile.goto(base+'/');
-   await mobile.locator('#scores-toggle').click();
-   await mobile.locator('#scores-list li').waitFor({timeout:6000});
+   await mobile.waitForFunction(()=>document.querySelector('#scores-top li') && document.getElementById('unlock-banner')?.dataset.secretTaps==='0',null,{timeout:10000});
+   await mobile.locator('#scores-toggle').tap();
+   try {
+     await mobile.locator('#scores-list li').waitFor({timeout:10000});
+   } catch (err) {
+     console.log('Mobile board state',await mobile.evaluate(()=>({
+       open:document.getElementById('scores-dialog').open,
+       status:document.getElementById('scores-status').textContent,
+       rows:document.querySelectorAll('#scores-list li').length,
+       focus:document.activeElement.id,
+       phase:document.body.dataset.phase
+     })),errors);
+     throw err;
+   }
    assert.match(await mobile.locator('#scores-list').innerText(),/Test Diver/);
    assert.match(await mobile.locator('#scores-list').innerText(),/Daily/);
-   await mobile.locator('#scores-new').click();
+   await mobile.locator('#scores-new').tap();
    await mobile.locator('#scores-name').fill('Archive Diver');
    await mobile.locator('#scores-points').fill('600');
    await mobile.locator('#scores-mode').selectOption('historical');
    await mobile.locator('#scores-edition').selectOption('2026-07-16');
    assert.ok(await mobile.locator('#scores-dialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
-   await mobile.locator('#scores-submit').click();
+   await mobile.locator('#scores-submit').tap();
    await mobile.locator('#scores-list li.score-highlight').waitFor({timeout:6000});
    await desktop.reload();
    await desktop.locator('#scores-top li:nth-child(2)').waitFor({timeout:6000});
