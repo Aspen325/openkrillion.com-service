@@ -7,7 +7,8 @@
   "functions": {
     "api/daily-sync.mjs": { "maxDuration": 300 },
     "api/index.mjs": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "supportsCancellation": true
     }
   },
   "rewrites": [

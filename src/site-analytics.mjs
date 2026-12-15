@@ -1,3 +1,4 @@
+import {deliver} from './metric-delivery.mjs';
 import { inject } from '@vercel/analytics';
 
 const blocked = navigator.globalPrivacyControl || navigator.doNotTrack==='1';
@@ -16,14 +17,14 @@ if(choice){
 // Never inject tracking into automated browsers or local development.
 if (enabled && process.env.VERCEL_ENV === 'production' && !navigator.webdriver && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
   // A browser shares one short-lived slot across tabs. Only the visible page refreshes it.
-  let previous='',pending=false;
+  let previous='',pending=false,refreshAt=0;
   const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
   async function pulse(force=false){
     if(document.hidden||pending||!window.okPlay)return;
     pending=true;
     try{
       const [mode,code]=window.okPlay();
-      if(!force && previous===mode+code)return;
+      if(!force && previous===mode+code&&Date.now()<refreshAt)return;
       const now=Date.now();
       let slot=JSON.parse(localStorage.getItem('ok:live')||'null');
       if(!slot||now-slot.time>60000)slot={id:hex(crypto.getRandomValues(new Uint8Array(16)))};
@@ -32,11 +33,10 @@ if (enabled && process.env.VERCEL_ENV === 'production' && !navigator.webdriver &
       const res=await fetch('/api/metrics',{method:'POST',headers:{'Content-Type':'application/json'},
         credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7000),
         body:JSON.stringify({visitor:slot.id,mode,room})});
-      if(res.ok)previous=mode+code;
+      if(res.ok){previous=mode+code;refreshAt=now+20000;}
     }catch{}finally{pending=false}
   }
-  let ticks=0;
-  setInterval(()=>pulse(++ticks%10===0),2000);
+  setInterval(()=>pulse(),2000);
   document.addEventListener('visibilitychange',()=>pulse(true));
   addEventListener('pageshow',()=>pulse(true));
   const queue=[];
@@ -44,8 +44,7 @@ if (enabled && process.env.VERCEL_ENV === 'production' && !navigator.webdriver &
   function flush(){
     clearTimeout(timer); timer=null;
     if(!queue.length)return;
-    fetch('/api/metrics',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify(queue.splice(0,32)),keepalive:true,referrerPolicy:'no-referrer'}).catch(()=>{});
+    void deliver(queue.splice(0,32),hex(crypto.getRandomValues(new Uint8Array(16))));
   }
   const count=window.okMetric=(event)=>{
     queue.push(event);

@@ -2,11 +2,11 @@ import { chromium } from 'playwright';
 import { mkdir,writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const base=process.argv[2]||'http://localhost:3051',out=process.argv[3]||'output/mobile-flow',local=base.includes('localhost');await mkdir(out,{recursive:true});
-const browser=await chromium.launch({headless:true,channel:'chrome'}),context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),page=await context.newPage(),errors=[];
+const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})}),context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true}),page=await context.newPage(),errors=[];
 page.on('pageerror',e=>errors.push(e.message));
 try{
  await page.goto(base+'/?test=1');await page.waitForFunction(()=>window.render_game_to_text);await page.locator('#practice-btn').click();
- const answers=['Mashed potatoes','Bass','Adrian Peterson','Tungsten','Ghost station','France','Great Lakes Avengers'];
+ const answers=['Mashed potatoes','Bass','Dirk Nowitzki','Tungsten','Ghost station','France','Great Lakes Avengers'];
  for(let i=0;i<7;i++){
   await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='preview');if(local)await page.evaluate(()=>window.advanceTime(3100));await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='answering');await page.waitForTimeout(700);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await page.screenshot({path:out+`/round-${i+1}.png`});
