@@ -39,16 +39,23 @@ function render(list, rows, offset, highlight) {
   });
 }
 
+let firstPage, loadedAt = 0, refreshing;
+function updateTop(result) {
+  firstPage = result;
+  loadedAt = Date.now();
+  today = result.today;
+  editions = result.editions;
+  render(el('top'), result.entries.slice(0,5), 0);
+  el('info').textContent = result.entries.length ? '' : empty;
+}
+
 async function refreshTop() {
-  try {
-    const result = await request('?page=0');
-    today = result.today;
-    editions = result.editions;
-    render(el('top'), result.entries.slice(0,5), 0);
-    el('info').textContent = result.entries.length ? '' : empty;
-  } catch {
-    el('info').textContent = 'Scores unavailable. Open the list to retry.';
+  if (!refreshing) {
+    refreshing = request('?page=0').then(updateTop).catch(() => {
+      el('info').textContent = 'Scores unavailable. Open the list to retry.';
+    }).finally(() => { refreshing = null; });
   }
+  return refreshing;
 }
 
 function show(formOpen) {
@@ -68,7 +75,9 @@ async function showList(index=0, posted=null) {
   const note = posted ? 'Score posted! You placed #'+posted.rank+'. ' : '';
   status.textContent = note+'Loading scores…';
   try {
-    const result = await request('?page='+index);
+    // The compact board and full list share the same first page.
+    const recent = !posted && !index && firstPage && Date.now()-loadedAt < 30000;
+    const result = recent ? firstPage : await request('?page='+index);
     if (token!==version) return;
     page = index;
     status.textContent = note+(result.entries.length ? '' : empty);
@@ -77,12 +86,7 @@ async function showList(index=0, posted=null) {
     el('prev').disabled = page===0;
     el('next').disabled = !result.more;
     el('pages').hidden = !page && !result.more;
-    if (!page) {
-      today = result.today;
-      editions = result.editions;
-      render(el('top'), result.entries.slice(0,5), 0);
-      el('info').textContent = result.entries.length ? '' : empty;
-    }
+    if (!page && !recent) updateTop(result);
   } catch {
     if (token===version) status.textContent = note+'Could not load scores. Reopen to retry.';
   }
