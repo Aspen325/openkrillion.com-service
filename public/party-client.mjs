@@ -101,7 +101,7 @@ function show(next){
      if(next.visibility==='public')window.okMetric?.('Party:Public');
    }
  }
- if(room?.phase!==next.phase)activity=Date.now();
+ if(room?.phase!==next.phase||room?.players.length!==next.players.length||room?.chat?.at(-1)?.id!==next.chat?.at(-1)?.id)activity=Date.now();
  room=next;lastVersion=next.version;tensionAt=performance.now();
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
  document.body.dataset.partyPhase=room.phase;$('lobby').hidden=room.phase!=='lobby';$('match').hidden=room.phase==='lobby';
@@ -154,7 +154,7 @@ async function poll(){
  polling=true;
  const idle=Date.now()-activity;
  const quiet=idle>60000&&(room.phase==='finished'&&!room.players.some(p=>p.nextReady)||room.phase==='lobby'&&room.players.length===1&&!room.quick);
- const since=urgent||document.hidden||quiet?undefined:room.version;
+ const since=urgent||failures||document.hidden||quiet?undefined:room.version;
  urgent=false;
  controller=new AbortController();
  const timeout=setTimeout(()=>controller?.abort(),15000);

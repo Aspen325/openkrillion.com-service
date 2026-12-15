@@ -41,15 +41,16 @@ function markDailyComplete(runId){
  if(changed)write('ok:daily-change',Date.now());
  if(changed&&today.archiveAvailable)selectEdition('random');updateDailyControls();
 }
-let dailyRefresh=null;
+let dailyRefresh=null,dailyDirty=false,dailyCheckedAt=0;
 async function refreshDaily(){
  if(dailyRefresh)return dailyRefresh;
- dailyRefresh=(async()=>{const next=await api('today'),previous=today;today=next;
+ dailyDirty=false;
+ dailyRefresh=(async()=>{const next=await api('today'),previous=today;today=next;dailyCheckedAt=Date.now();
   $('day-number').textContent='DIVE #'+today.dayNumber;$('sample-note').hidden=!today.sample;
   const stored=read('ok:edition','daily'),day=read('ok:edition-date',null);
   if(today.archiveAvailable){const selection=today.dailyPending?'random':defaultDailySelection({completed:today.dailyCompleted,newDay:day!==today.date||previous?.dailyPending===true,previous:stored});selectEdition(selection);}
   updateDailyControls();return previous?.date!==today.date;
- })().finally(()=>dailyRefresh=null);
+ })().catch(e=>{dailyDirty=true;throw e}).finally(()=>dailyRefresh=null);
  return dailyRefresh;
 }
 async function viewDailyResults(){
@@ -124,7 +125,7 @@ async function resumeDive(restore=false){if(!restore)window.okMetric?.('Feature:
 function returnToMenu(){window.okMetric?.('Feature:Menu');
  const previousHome=homePending,pending=gameRequest,pausePending=dialogPausePending,resuming=resumePending,snapshot=game,version=++flowVersion;
  cancelPresentation();busy=false;paused=true;correction=null;autoSent=false;
- setPhase('intro');scene.fx=null;scene.roundIndex=0;scene.setDepth(0);scene.particles=[];
+ setPhase('intro');checkDaily();scene.fx=null;scene.roundIndex=0;scene.setDepth(0);scene.particles=[];
  delete document.body.dataset.tier;document.body.classList.remove('timer-hot');
  $('answer').blur();$('answer-status').textContent='';$('start-btn').disabled=false;
  $('guide').open=false;document.querySelectorAll('dialog[open]').forEach(d=>d.close());
@@ -306,8 +307,11 @@ async function loadHistoricalOptions(){
 
 // An open menu updates after midnight or when another tab completes the daily.
 function checkDaily(force=false){
+ // A cross-tab completion can arrive while a different game is active.
+ // Keep the invalidation until the menu can use it, even on a failed read.
+ if(force)dailyDirty=true;
  if(document.hidden||phase!=='intro'||busy||!today)return;
- if(force||today.dailyPending||!today.verifiedDaily||Date.now()>=today.resetsAt)void refreshDaily().catch(()=>{});
+ if(dailyDirty||today.dailyPending||!today.verifiedDaily||Date.now()>=today.resetsAt||Date.now()-dailyCheckedAt>=300000)void refreshDaily().catch(()=>{});
 }
 addEventListener('storage',e=>{if(e.key==='ok:daily-change')checkDaily(true)});
 addEventListener('pageshow',e=>{if(e.persisted)checkDaily(true)});

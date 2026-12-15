@@ -175,7 +175,7 @@ function tick(){
  if(room.phase==='intermission'){$('timer-number').textContent='0';root.style.setProperty('--time',0)}
  if(view==='plunge'||view==='landed')$('depth').textContent=Math.round(scene.depth).toLocaleString('en-US')+'m';
 }
-let failures=0,stopped=false,activity=Date.now(),revision=0;
+let failures=0,stopped=false,activity=Date.now(),revision=0,refreshPending=false;
 function schedule(delay){
  clearTimeout(pollTimer);
  if(stopped||!room||document.hidden||room.phase==='finished'&&!room.rematch?.available)return;
@@ -183,7 +183,7 @@ function schedule(delay){
   const idle=Date.now()-activity;
   if(failures)delay=Math.min(12000,800*2**failures)*(.85+Math.random()*.3);
   else if(room.phase==='lobby')delay=room.players.length===1&&idle>60000?3000:850;
-  else if(room.phase==='finished')delay=room.rematch.ready.length||idle<30000?1500:Math.min(15000,idle/10);
+  else if(room.phase==='finished')delay=room.rematch.ready.length?950:idle<30000?1700:Math.min(15000,idle/10);
   // Countdown, preview and reveal cannot change before the server deadline.
   // Early closure requires our own submission. Recheck for another tab too.
   else delay=Math.min(msLeft()+8,room.phase!=='answer'?Infinity:room.submitted||locked?800:6000);
@@ -199,12 +199,13 @@ async function poll(){
   if(current===revision){show(next);failures=0;error('')}
  }catch(e){
   if(current===revision){failures++;error(e.message);if([403,404].includes(e.status))stopped=true}
- }finally{polling=false;schedule()}
+ }finally{polling=false;schedule(refreshPending?0:undefined);refreshPending=false}
 }
 function beginPolling(){stopped=false;schedule()}
 function wake(){
  activity=Date.now();failures=0;
- if(room)schedule(0);
+ if(polling){revision++;refreshPending=true}
+ else if(room)schedule(0);
  else void refreshMultiplayerDaily();
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(pollTimer);else wake()});
