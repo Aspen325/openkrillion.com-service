@@ -26,5 +26,9 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS party_rating_results (match_id TEXT NOT NULL, player TEXT NOT NULL, delta INTEGER NOT NULL, placement INTEGER NOT NULL, played_at INTEGER NOT NULL, PRIMARY KEY(match_id,player))",
   "CREATE INDEX IF NOT EXISTS party_rating_player ON party_rating_results(player,played_at)",
   "CREATE TABLE IF NOT EXISTS ok_schema_v6 (version INTEGER PRIMARY KEY CHECK(version=6))",
-  "INSERT OR IGNORE INTO ok_schema_v6(version) VALUES(6)"
+  "INSERT OR IGNORE INTO ok_schema_v6(version) VALUES(6)",
+  "CREATE TABLE IF NOT EXISTS leaderboard (\n  id INTEGER PRIMARY KEY,\n  name TEXT NOT NULL COLLATE NOCASE CHECK(length(trim(name)) BETWEEN 1 AND 20),\n  score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 700),\n  mode TEXT NOT NULL CHECK(mode IN ('daily','historical')),\n  edition TEXT NOT NULL,\n  UNIQUE(name, score, mode, edition)\n)",
+  "CREATE INDEX IF NOT EXISTS leaderboard_order ON leaderboard(score DESC, id ASC)",
+  "CREATE TABLE IF NOT EXISTS ok_schema_v7 (version INTEGER PRIMARY KEY CHECK(version=7))",
+  "INSERT OR IGNORE INTO ok_schema_v7(version) VALUES(7)"
 ];

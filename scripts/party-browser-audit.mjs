@@ -46,6 +46,47 @@ try{
  },null,{polling:50,timeout:5000});
  await phone.close();
  checks.push('six ten-minute banner slots, hourly repeat and narrow phone layout');
+ // Only exercise writes on the test runner's private in-memory database.
+ if (process.env.ISOLATED_BOARD_TEST==='1' && new URL(base).hostname==='127.0.0.1') {
+   const desktop = await browser.newPage({viewport:{width:1120,height:800},reducedMotion:true});
+   const mobile = await browser.newPage({viewport:{width:375,height:800},isMobile:true,hasTouch:true,reducedMotion:true});
+   for (const p of [desktop,mobile]) p.on('pageerror',e=>errors.push(e.message));
+   await desktop.goto(base+'/');
+   await desktop.locator('#scores-add').click();
+   await desktop.locator('#scores-points').fill('480');
+   await desktop.locator('#scores-submit').click();
+   assert.equal(await desktop.locator('#scores-name:invalid').count(),1);
+   await desktop.locator('#scores-name').fill('Test Diver');
+   await desktop.locator('#scores-submit').click();
+   await desktop.locator('#scores-list li.score-highlight').waitFor({timeout:6000});
+   await desktop.locator('#scores-dialog [data-close]').click();
+   await mobile.goto(base+'/');
+   await mobile.locator('#scores-toggle').click();
+   await mobile.locator('#scores-list li').waitFor({timeout:6000});
+   assert.match(await mobile.locator('#scores-list').innerText(),/Test Diver/);
+   assert.match(await mobile.locator('#scores-list').innerText(),/Daily/);
+   await mobile.locator('#scores-new').click();
+   await mobile.locator('#scores-name').fill('Archive Diver');
+   await mobile.locator('#scores-points').fill('600');
+   await mobile.locator('#scores-mode').selectOption('historical');
+   await mobile.locator('#scores-edition').selectOption('2026-07-16');
+   assert.ok(await mobile.locator('#scores-dialog').evaluate(d=>d.scrollWidth<=d.clientWidth));
+   await mobile.locator('#scores-submit').click();
+   await mobile.locator('#scores-list li.score-highlight').waitFor({timeout:6000});
+   await desktop.reload();
+   await desktop.locator('#scores-top li:nth-child(2)').waitFor({timeout:6000});
+   assert.equal(await desktop.locator('#scores-top li:first-child bdi').textContent(),'Archive Diver');
+   assert.match(await desktop.locator('#scores-top li:first-child small').textContent(),/Historical.*Jul 16, 2026/);
+   assert.ok(await desktop.evaluate(()=>{
+     const card=document.getElementById('scores-card');
+     const rect=card.getBoundingClientRect();
+     return rect.right<document.getElementById('intro').getBoundingClientRect().left &&
+       rect.top>=0 && rect.bottom<=innerHeight && card.scrollWidth<=card.clientWidth;
+   }));
+   await mobile.close();
+   await desktop.close();
+   checks.push('leaderboard requires a name, shares daily and historical submissions across browsers and fits desktop and phone');
+ }
  const home=await browser.newPage({viewport:{width:820,height:1180},hasTouch:true,reducedMotion:'reduce'});home.on('pageerror',e=>errors.push(e.message));await home.route(/\/(?:app\.mjs|style\.css)$/,route=>route.abort());await home.goto(base+'/');assert.match(await home.locator('script[src*="/app.mjs"]').getAttribute('src'),/\?v=/);assert.match(await home.locator('link[href*="/style.css"]').getAttribute('href'),/\?v=/);assert.equal(await home.locator('.home-party').getAttribute('href'),'/party.html');assert.equal(await home.locator('#mode-daily').getAttribute('aria-pressed'),'true');await home.locator('#wardrobe-btn').click();assert.ok(await home.locator('#buddy-list button:disabled').count()>0);await home.locator('#wardrobe-dialog [data-close]').click();
  const banner=home.locator('#unlock-banner .hero-word');
  await banner.scrollIntoViewIfNeeded();

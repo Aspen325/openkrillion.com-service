@@ -1,3 +1,4 @@
+import { listScores, addScore } from './leaderboard.mjs';
 import { SITE } from './config.mjs';
 import { multiplayer } from './multiplayer.mjs';
 import { party } from './party.mjs';
@@ -96,7 +97,7 @@ async function ownRun(env, id, player) {
   if (!/^[a-f0-9-]{36}$/.test(id || '')) return null;
   return env.DB.prepare('SELECT * FROM runs WHERE id=? AND player=?').bind(id, player || '').first();
 }
-async function limit(env, request, player) {
+async function limit(env, request, player, maximum = 100) {
   const window = Math.floor(Date.now() / 60000);
   const raw = `${player || ''}|${request.headers.get(env.CLIENT_IP_HEADER || 'CF-Connecting-IP') || 'local'}|${window}`;
   const key = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw)))].map(x => x.toString(16).padStart(2, '0')).join('');
@@ -105,10 +106,14 @@ async function limit(env, request, player) {
     await env.DB.prepare('DELETE FROM rate_limits WHERE window<?').bind(window - 5).run();
     if (env.PLATFORM === 'vercel') lastRateCleanup = window;
   }
-  return count.count <= 100;
+  return count.count <= maximum;
 }
 async function api(request, env, url) {
   const date = etDate(), path = url.pathname, player = playerId(request);
+  if (request.method === 'GET' && path === '/api/leaderboard') {
+    const board = await listScores(env.DB, Number(url.searchParams.get('page') || 0), date);
+    return json(board, board.error ? 400 : 200);
+  }
   if(request.method==='GET'&&path==='/api/archive'){
     if(env.HISTORICAL_ARCHIVE!=='true')return json({editions:[]});
     const edition=url.searchParams.get('date');
@@ -163,9 +168,14 @@ async function api(request, env, url) {
   if (request.method !== 'POST') return fail('Unknown endpoint.', 404);
   if (request.headers.get('Origin') && request.headers.get('Origin') !== url.origin) return fail('Cross-origin requests are not accepted.', 403);
   if (Number(request.headers.get('Content-Length') || 0) > 8000) return fail('Request is too large.', 413);
-  if (!await limit(env, request, player)) return fail('Too many requests. Take a breath and try again.', 429);
+  const postingScore = path === '/api/leaderboard';
+  if (postingScore ? !await limit(env, request, 'leaderboard', 20) : !await limit(env, request, player)) return fail('Too many requests. Take a breath and try again.', 429);
   let data; try { const raw = await request.text(); if (raw.length > 8000) return fail('Request is too large.', 413); data = JSON.parse(raw); } catch { return fail('Invalid request.'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('Invalid request.');
+  if (postingScore) {
+    const result = await addScore(env.DB, data, date);
+    return result.error ? fail(result.error, result.duplicate ? 409 : 400) : json(result, 201);
+  }
   if (path === '/api/start') {
     const id=player||crypto.randomUUID(),archiveEnabled=env.HISTORICAL_ARCHIVE==='true';
     const enabled=liveEnabled(env), key=enabled?liveKey(date):date;

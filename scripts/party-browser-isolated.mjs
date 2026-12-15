@@ -32,6 +32,6 @@ const server=createServer(async(req,res)=>{
 });
 server.listen(0,'127.0.0.1');await once(server,'listening');
 try{
- const child=spawn(process.execPath,['scripts/party-browser-audit.mjs','http://127.0.0.1:'+server.address().port],{stdio:'inherit'});
+ const child=spawn(process.execPath,['scripts/party-browser-audit.mjs','http://127.0.0.1:'+server.address().port],{stdio:'inherit',env:{...process.env,ISOLATED_BOARD_TEST:'1'}});
  const [code]=await once(child,'exit');if(code!==0)process.exitCode=code||1;
 }finally{await new Promise(r=>server.close(r));db.close()}

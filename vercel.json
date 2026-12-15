@@ -120,6 +120,10 @@
       "destination": "/multiplayer.html"
     },
     {
+      "source": "/api/leaderboard",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fleaderboard"
+    },
+    {
       "source": "/api/archive",
       "destination": "/api/index?__ok_route=%2Fapi%2Farchive"
     },
