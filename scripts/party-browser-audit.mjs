@@ -20,21 +20,23 @@ async function client(name,viewport,isMobile=false){
 }
 async function phase(p,value){await p.waitForFunction(v=>document.body.dataset.partyPhase===v,value,{timeout:45000});}
 try{
- // Advance an isolated page through a full banner cycle without waiting an hour.
+ // Advance an isolated page through a full banner cycle without waiting for each ten-minute slot.
  const phone = await browser.newPage({viewport:{width:320,height:700},isMobile:true});
  await phone.clock.install({time:new Date('2026-01-01T11:59:00Z')});
  await phone.clock.pauseAt(new Date('2026-01-01T12:00:00Z'));
  await phone.goto(base+'/about');
  const greeting = phone.locator('#site-banner');
  const seen = new Set();
- for (let slot=0; slot<6; slot++) {
+ for (let slot=0; slot<60; slot++) {
    const message = await greeting.textContent();
+   if(slot>0&&message===[...seen][0])break;
    assert.ok(message && !seen.has(message));
    seen.add(message);
    await phone.clock.fastForward(599999);
    assert.equal(await greeting.textContent(),message);
    await phone.clock.fastForward(1);
  }
+ assert.ok(seen.size>=7,'all seven messages must appear before the cycle repeats');
  assert.equal(await greeting.textContent(),[...seen][0]);
  await phone.clock.fastForward(50*60000);
  await phone.clock.resume();
@@ -45,7 +47,7 @@ try{
      b.getBoundingClientRect().bottom<=document.querySelector('main').getBoundingClientRect().top;
  },null,{polling:50,timeout:5000});
  await phone.close();
- checks.push('six ten-minute banner slots, hourly repeat and narrow phone layout');
+ checks.push(seen.size+' ten-minute banner slots, full repeat and narrow phone layout');
  // Only exercise writes on the test runner's private in-memory database.
  if (process.env.ISOLATED_BOARD_TEST==='1' && new URL(base).hostname==='127.0.0.1') {
    const desktop = await browser.newPage({viewport:{width:1120,height:800},reducedMotion:'reduce'});
