@@ -78,9 +78,10 @@ function render(){
 function pair(container,label,value){
  const line=node(container,'div',label);line.className='row';node(line,'span',value);return line;
 }
-let roomKey='',joining=false,roomVersion=0;
+let roomKey='',joining=false,roomVersion=0,roomLoading=false;
 async function adminRooms(id){
- if(joining||!roomKey)return;
+ if(joining||!roomKey||roomLoading&&!id)return;
+ roomLoading=true;
  const version=++roomVersion;
  joining=!!id;
  const message=$('#roomMessage'),box=$('#privateList');
@@ -127,7 +128,7 @@ async function adminRooms(id){
   if(version!==roomVersion)return;
   message.textContent=err.message;
   if(!id){box.replaceChildren();roomKey='';$('#roomKey').hidden=false;$('#unlockRooms').textContent='Show rooms'}
- }finally{joining=false}
+ }finally{if(version===roomVersion)joining=roomLoading=false}
 }
 $('#unlockRooms').onclick=()=>{
  if(!$('#roomKey').hidden){roomKey=$('#roomKey').value.trim();$('#roomKey').value=''}
@@ -135,7 +136,7 @@ $('#unlockRooms').onclick=()=>{
 };
 $('#roomKey').onkeydown=e=>{if(e.key==='Enter')$('#unlockRooms').click()};
 $('#lockRooms').onclick=()=>{
- roomVersion++;roomKey='';$('#roomKey').value='';$('#roomKey').hidden=false;$('#lockRooms').hidden=true;
+ roomVersion++;joining=roomLoading=false;roomKey='';$('#roomKey').value='';$('#roomKey').hidden=false;$('#lockRooms').hidden=true;
  $('#privateList').replaceChildren();$('#roomMessage').textContent='';$('#unlockRooms').textContent='Show rooms';
 };
 setInterval(()=>{if(roomKey&&!document.hidden&&!$('#lockRooms').hidden&&!joining)adminRooms()},15000);
@@ -149,10 +150,12 @@ async function updateLive(){
    return response.json();
  };
  try{
- const [activity,directory]=await Promise.allSettled([get('/api/metrics?live=1',{Authorization:'Bearer '+password}),get('/api/party/rooms')]);
+ const snapshot=await get('/api/metrics?live=1&directory=1',{Authorization:'Bearer '+password}).catch(()=>null);
+ const activity=Array.isArray(snapshot)?snapshot:snapshot?.activity;
+ const directory=snapshot?.directory??await get('/api/party/rooms').catch(()=>null);
  for(const id of ['numbers','modes','groups','rooms'])$('#'+id).replaceChildren();
- if(activity.status==='fulfilled'){
-   const data=activity.value;
+ if(activity){
+   const data=activity;
    const count=mode=>data.filter(r=>r.mode===mode).reduce((s,r)=>s+r.n,0);
    const modes=['Daily','Historical','Practice','Party','Multiplayer'];
    const playing=modes.reduce((s,m)=>s+count(m),0);
@@ -173,7 +176,7 @@ async function updateLive(){
    node($('#groups'),'small','Waiting · Puffer Party '+count('Party lobby')+' · Multiplayer '+count('Multiplayer lobby'));
    $('#stamp').textContent='Updated '+new Date().toLocaleTimeString()+' · every 10 seconds';
  }else $('#stamp').textContent='Live counts unavailable. Retrying…';
- const rooms=directory.value?.rooms;
+ const rooms=directory?.rooms;
  if(!rooms?.length)$('#rooms').textContent=rooms?'No public seats available right now.':'Lobby directory unavailable.';
  for(const r of rooms||[]){
    const row=pair($('#rooms'),r.host+' · '+r.count+'/'+r.capacity,'');
@@ -182,7 +185,7 @@ async function updateLive(){
  }finally{loading=false}
 }
 setInterval(()=>{if(!$('main').hidden)updateLive()},10000);
-document.addEventListener('visibilitychange',()=>{if(!$('main').hidden)updateLive()});
+document.addEventListener('visibilitychange',()=>{if(!$('main').hidden&&!document.hidden){updateLive();if(roomKey&&!$('#lockRooms').hidden)adminRooms()}});
 async function refresh(){
  $('p').textContent='Loading…';
  try{

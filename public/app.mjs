@@ -38,6 +38,7 @@ function updateDailyControls(){
 function markDailyComplete(runId){
  if(!today||!runId)return;
  const changed=!today.dailyCompleted;today.dailyCompleted=true;today.dailyRunId=runId;
+ if(changed)write('ok:daily-change',Date.now());
  if(changed&&today.archiveAvailable)selectEdition('random');updateDailyControls();
 }
 let dailyRefresh=null;
@@ -74,7 +75,7 @@ function track(name,props={}){
 }
 async function api(path,data){
  try {
-  const response=await fetch('/api/'+path,{credentials:'same-origin',cache:'no-store',...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),signal:AbortSignal.timeout(15000)});
+  const response=await fetch('/api/'+path,{credentials:'same-origin',cache:path==='archive'?'default':'no-store',...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),signal:AbortSignal.timeout(15000)});
   const body=await response.json();if(!response.ok)throw new Error(body.error||'The signal is lost. Please retry.');return body;
  }catch(error){window.okMetric?.('Problem:API');throw error;}
 }
@@ -304,8 +305,13 @@ async function loadHistoricalOptions(){
 }
 
 // An open menu updates after midnight or when another tab completes the daily.
-function checkDaily(){if(phase==='intro'&&!busy&&today)void refreshDaily().catch(()=>{});}
-setInterval(checkDaily,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDaily()});
+function checkDaily(force=false){
+ if(document.hidden||phase!=='intro'||busy||!today)return;
+ if(force||today.dailyPending||!today.verifiedDaily||Date.now()>=today.resetsAt)void refreshDaily().catch(()=>{});
+}
+addEventListener('storage',e=>{if(e.key==='ok:daily-change')checkDaily(true)});
+addEventListener('pageshow',e=>{if(e.persisted)checkDaily(true)});
+setInterval(checkDaily,30000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkDaily(true)});
 
 window.okPlay=()=>[phase==='intro'?'Browsing':phase==='done'?'Results':paused?'Paused':
   game?.mode==='daily'?'Daily':game?.originalDate?'Historical':'Practice',''];

@@ -44,11 +44,19 @@ export async function syncPuzzle(env, date = etDate()) {
 }
 const liveKey=date=>'live:'+date;
 const liveEnabled=env=>env.DAILY_SYNC==='true';
+// Publication is insert-only. Never retain a miss, a run or a player ID.
 async function livePuzzle(env,date){
+  const key=liveKey(date),cache=byDatabase(caches,env.DB),pending=byDatabase(pendings,env.DB);
+  if(cache.has(key))return cache.get(key);
+  if(!pending.has(key))pending.set(key,readLive(env,date).finally(()=>pending.delete(key)));
+  return pending.get(key);
+}
+async function readLive(env,date){
   const row=await env.DB.prepare('SELECT content FROM puzzles WHERE date=?').bind(liveKey(date)).first();
   if(!row)return null;
   const p=JSON.parse(row.content);
   if(p.date!==date||p.originalDate!==date||p.verifiedDaily!==true||!p.archiveId||p.prompts?.length!==7)throw Error('Invalid synchronized edition');
+  remember(env,liveKey(date),p);
   return p;
 }
 async function puzzleFor(env, date) {
@@ -117,7 +125,8 @@ async function limit(env, request, player, maximum = 100) {
   return count.count <= maximum;
 }
 async function api(request, env, url) {
-  const date = etDate(), path = url.pathname, player = playerId(request);
+  const path = url.pathname, player = playerId(request);
+  const date = path.endsWith('/status') ? null : etDate();
   if (request.method === 'GET' && path === '/api/leaderboard') {
     const board = await listScores(env.DB, Number(url.searchParams.get('page') || 0));
     return json(board, board.error ? 400 : 200);
@@ -125,7 +134,7 @@ async function api(request, env, url) {
   if(request.method==='GET'&&path==='/api/archive'){
     if(env.HISTORICAL_ARCHIVE!=='true')return json({editions:[]});
     const edition=url.searchParams.get('date');
-    if(!edition)return json({editions:catalog(),source:'Microhx/krillion-answers',originalScores:true});
+    if(!edition)return json({editions:catalog(),source:'Microhx/krillion-answers',originalScores:true},200,{'Cache-Control':'public, max-age=300, s-maxage=86400'});
     if(!hasEdition(edition))return fail('Unknown historical edition.',404);
     const p=await historicalPuzzle(edition);
     return json({...promptDTO(p),answerCounts:p.prompts.map(x=>x.answerCount)});
@@ -136,7 +145,7 @@ async function api(request, env, url) {
       const selected=available.length?available[crypto.getRandomValues(new Uint32Array(1))[0]%available.length].date:chooseEdition('random');
       return historicalPuzzle(selected);
     }
-    return puzzleFor(e,date);
+    return puzzleFor(e,date??etDate());
   }});
   if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:async(e,edition,excluded=[])=>{
     if(edition==='daily'&&liveEnabled(e))return livePuzzle(e,date);
@@ -275,7 +284,7 @@ export default {
       if (!['GET','HEAD'].includes(request.method)) return headers(fail('Method not allowed.',405));
       const docs = documents();
       if (docs[url.pathname]) return headers(new Response(request.method==='HEAD'?null:docs[url.pathname],{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-cache'}}));
-      if (url.pathname === '/') return headers(new Response(request.method==='HEAD'?null:homePage(url.searchParams.get('lang') === 'zh' ? 'zh':'en',env),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache'}}));
+      if (url.pathname === '/') return headers(new Response(request.method==='HEAD'?null:homePage(url.searchParams.get('lang') === 'zh' ? 'zh':'en',env),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=0, s-maxage=300, must-revalidate'}}));
       if (['/privacy','/about'].includes(url.pathname)) return headers(new Response(request.method==='HEAD'?null:infoPage(url.pathname),{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'public, max-age=300'}}));
       if (url.pathname === '/robots.txt') return headers(new Response('User-agent: *\nAllow: /\nDisallow: /api/\nSitemap: '+SITE.origin+'/sitemap.xml\n',{headers:{'Content-Type':'text/plain; charset=utf-8'}}));
       if (url.pathname === '/sitemap.xml') return headers(new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+['/','/about','/privacy'].map(p=>`<url><loc>${SITE.origin}${p}</loc></url>`).join('')+'</urlset>',{headers:{'Content-Type':'application/xml; charset=utf-8'}}));

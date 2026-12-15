@@ -35,7 +35,7 @@ $('chat-form').onsubmit=async e=>{e.preventDefault();const message=$('chat-messa
  try{const result=await api('chat',{code:room.code,message});show(result);if($('chat-message').value.trim()===message)$('chat-message').value='';$('chat-error').textContent=''}catch(e){$('chat-error').textContent=e.message}finally{chatSending=false;$('chat-send').disabled=chatHidden}};
 async function readyNext(ready){
  if(!room||room.phase!=='finished'||room.rated||busy)return;busy=true;controls();const matchId=room.matchId;
- try{show(await api('ready',{code:room.code,matchId,ready}));error('')}catch(e){error(e.message)}finally{busy=false;controls();void poll()}
+ try{show(await api('ready',{code:room.code,matchId,ready}));error('')}catch(e){error(e.message)}finally{busy=false;controls();schedule(100)}
 }
 $('ready-next').onclick=()=>readyNext(!room?.players.find(p=>p.me)?.nextReady);
 $('auto-rematch').onchange=()=>{try{localStorage.setItem('ok:party-auto-rematch',String($('auto-rematch').checked))}catch{}if(room?.phase==='finished')void readyNext($('auto-rematch').checked)};
@@ -48,8 +48,8 @@ function playEffect(event){
  layer.append(effect);setTimeout(()=>effect.remove(),1200);
  if(event.type==='pass'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const trail=document.createElement('span');trail.className='party-pass-trail';trail.style.left=origin.style.left;trail.style.top=origin.style.top;layer.append(trail);requestAnimationFrame(()=>{trail.style.left=fish.style.left;trail.style.top=fish.style.top;trail.style.opacity='0'});setTimeout(()=>trail.remove(),600)}
 }
-async function api(action,data){
- const res=await fetch('/api/party/'+action+(data===undefined&&!['rooms','rating'].includes(action)?'?code='+encodeURIComponent(room.code):''),{cache:'no-store',signal:AbortSignal.timeout(15000),...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
+async function api(action,data,signal,since){
+ const res=await fetch('/api/party/'+action+(data===undefined&&!['rooms','rating'].includes(action)?'?code='+encodeURIComponent(room.code)+(since==null?'':'&since='+since):''),{cache:'no-store',signal:signal||AbortSignal.timeout(15000),...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
  const body=await res.json();if(!res.ok){const e=new Error(body.error||'Connection lost.');e.status=res.status;throw e}return body;
 }
 const ownTurn=()=>room?.phase==='playing'&&room.turn===room.seat;
@@ -61,7 +61,7 @@ const previewBuddy=()=>{$('buddy-preview').src=buddySrc({buddy:$('buddy').value}
 $('help-toggle').onclick=()=>{$('room-help').hidden=!$('room-help').hidden};
 $('edit-rules').onclick=()=>{if(!room?.host||room.phase!=='lobby')return;const r=room.rules;$('edit-visibility').value=room.visibility;for(const [id,value] of Object.entries({'edit-lives':r.startHearts,'edit-seats':room.capacity,'edit-floor':r.passFloor/1000,'edit-cap':r.maxHearts,'edit-points':r.heartPoints,'edit-min':r.minFuse/1000,'edit-max':r.maxFuse/1000}))$(id).value=value;$('settings-error').textContent='';$('room-settings').showModal()};
 $('close-rules').onclick=()=>$('room-settings').close();
-$('save-rules').onclick=async()=>{if(busy||!room)return;busy=true;$('save-rules').disabled=true;const n=id=>Number($(id).value);try{show(await api('settings',{code:room.code,visibility:$('edit-visibility').value,capacity:n('edit-seats'),rules:{startHearts:n('edit-lives'),maxHearts:n('edit-cap'),heartPoints:n('edit-points'),minFuse:n('edit-min')*1000,maxFuse:n('edit-max')*1000,passFloor:n('edit-floor')*1000}}));$('room-settings').close()}catch(e){$('settings-error').textContent=e.message}finally{busy=false;$('save-rules').disabled=false;controls();void poll()}};
+$('save-rules').onclick=async()=>{if(busy||!room)return;busy=true;$('save-rules').disabled=true;const n=id=>Number($(id).value);try{show(await api('settings',{code:room.code,visibility:$('edit-visibility').value,capacity:n('edit-seats'),rules:{startHearts:n('edit-lives'),maxHearts:n('edit-cap'),heartPoints:n('edit-points'),minFuse:n('edit-min')*1000,maxFuse:n('edit-max')*1000,passFloor:n('edit-floor')*1000}}));$('room-settings').close()}catch(e){$('settings-error').textContent=e.message}finally{busy=false;$('save-rules').disabled=false;controls();schedule(100)}};
 function controls(){
  $('answer').disabled=!ownTurn();$('answer').placeholder=ownTurn()?'Name something…':'Wait for the puffer…';$('submit').disabled=!ownTurn()||busy||!$('answer').value.trim();
  $('start').disabled=busy||room?.players.length<2;$('rematch').disabled=busy;$('ready-next').disabled=busy;
@@ -101,7 +101,8 @@ function show(next){
      if(next.visibility==='public')window.okMetric?.('Party:Public');
    }
  }
- room=next;lastVersion=next.version;
+ if(room?.phase!==next.phase)activity=Date.now();
+ room=next;lastVersion=next.version;tensionAt=performance.now();
  $('entry').hidden=true;$('room').hidden=false;$('room-code').textContent=room.code;
  document.body.dataset.partyPhase=room.phase;$('lobby').hidden=room.phase!=='lobby';$('match').hidden=room.phase==='lobby';
  const rule=room.rules;$('room-rules').textContent=rule?rule.startHearts+' starting hearts · '+rule.passFloor/1000+'s min. turn · '+room.capacity+' seats · '+rule.heartPoints+' points / heart · '+rule.maxHearts+' heart cap':'';$('edit-rules').hidden=!room.host||room.quick||room.phase!=='lobby';
@@ -131,21 +132,81 @@ function show(next){
  if(!prior||prior.code!==room.code){const u=new URL(location.href);u.searchParams.set('room',room.code);u.searchParams.delete('queue');u.searchParams.delete('size');history.replaceState(null,'',u)}
  try{sessionStorage.setItem('ok:party-room',room.code)}catch{}
 }
-async function poll(){
- if(!room||polling||busy)return;polling=true;
- try{show(await api('status'));error('')}catch(e){error(e.message);if(e.status===404||e.status===403)clearInterval(timer)}finally{polling=false}
+let activity=Date.now(),tensionAt=0,failures=0,stopped=false,controller=null,urgent=false;
+function schedule(delay=0){
+ clearTimeout(timer);
+ if(stopped||!room||polling)return;
+ if(document.hidden){
+  if(room.phase==='finished')return;
+  // Lobbies need a lease, and active fuses advance on server requests.
+  delay=Math.max(delay,room.phase==='lobby'?40000:2500);
+ }
+ timer=setTimeout(poll,delay);
 }
+function wake(){
+ urgent=true;activity=Date.now();failures=0;
+ controller?.abort();
+ if(room)schedule();else void refreshRooms();
+}
+async function poll(){
+ if(stopped||!room||polling)return;
+ if(busy){schedule(100);return}
+ polling=true;
+ const idle=Date.now()-activity;
+ const quiet=idle>60000&&(room.phase==='finished'&&!room.players.some(p=>p.nextReady)||room.phase==='lobby'&&room.players.length===1&&!room.quick);
+ const since=urgent||document.hidden||quiet?undefined:room.version;
+ urgent=false;
+ controller=new AbortController();
+ const timeout=setTimeout(()=>controller?.abort(),15000);
+ const start=performance.now();
+ let delay=0;
+ try{
+  const next=await api('status',undefined,controller.signal,since);
+  if(!controller.signal.aborted){
+   show(next);error('');failures=0;
+   // Bound request rate even against an older server without waiting support.
+   delay=quiet&&idle<=Date.now()-activity?Math.min(8000,idle/30):Math.max(0,500-(performance.now()-start));
+  }
+ }catch(e){
+  if(!urgent&&!document.hidden)error(e.message);
+  if(e.status===404||e.status===403)stopped=true;
+  delay=Math.min(10000,500*2**(++failures))*(.85+Math.random()*.3);
+ }finally{
+  clearTimeout(timeout);controller=null;polling=false;schedule(urgent?0:delay);
+ }
+}
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden)wake();
+ else{controller?.abort();schedule()}
+});
+addEventListener('online',wake);
+addEventListener('pageshow',e=>{if(e.persisted)wake()});
+for(const event of ['pointerdown','keydown'])addEventListener(event,()=>{
+ if(room&&Date.now()-activity>60000)wake();
+ activity=Date.now();
+});
+// Keep the original visual cadence using only public tension and maxFuse.
+setInterval(()=>{
+ if(document.hidden||room?.phase!=='playing')return;
+ const tension=Math.min(1,room.tension+(performance.now()-tensionAt)/room.rules.maxFuse);
+ const style=$('fish').style;
+ style.setProperty('--inflate',String(1+tension*.55));
+ style.setProperty('--pulse',String(Math.max(.32,1.2-tension*.8))+'s');
+ style.setProperty('--worry',String(tension));
+},500);
 async function enter(action){
  if(busy)return;busy=true;error('');$('create').disabled=$('join').disabled=$('quick').disabled=$('rated').disabled=true;void sound.init();
  const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
- try{show(await api(action,{name,code,visibility:$('visibility').value,capacity:Number(['quick','rated'].includes(action)?$('quick-size').value:$('capacity').value),buddy:$('buddy').value,...(action==='create'?{rules:{startHearts:Number($('start-hearts').value),maxHearts:Number($('max-hearts').value),heartPoints:Number($('heart-points').value),minFuse:Number($('min-fuse').value)*1000,maxFuse:Number($('max-fuse').value)*1000,passFloor:Number($('pass-floor').value)*1000}}:{})}));try{localStorage.setItem('ok:mp-name',name);const settings=JSON.parse(localStorage.getItem('ok:settings')||'{}');settings.buddy=$('buddy').value;localStorage.setItem('ok:settings',JSON.stringify(settings))}catch{}clearInterval(timer);timer=setInterval(poll,500)}
+ try{show(await api(action,{name,code,visibility:$('visibility').value,capacity:Number(['quick','rated'].includes(action)?$('quick-size').value:$('capacity').value),buddy:$('buddy').value,...(action==='create'?{rules:{startHearts:Number($('start-hearts').value),maxHearts:Number($('max-hearts').value),heartPoints:Number($('heart-points').value),minFuse:Number($('min-fuse').value)*1000,maxFuse:Number($('max-fuse').value)*1000,passFloor:Number($('pass-floor').value)*1000}}:{})}));try{localStorage.setItem('ok:mp-name',name);const settings=JSON.parse(localStorage.getItem('ok:settings')||'{}');settings.buddy=$('buddy').value;localStorage.setItem('ok:settings',JSON.stringify(settings))}catch{}schedule(450)}
  catch(e){error(e.message)}finally{busy=false;$('create').disabled=$('join').disabled=$('quick').disabled=$('rated').disabled=false;controls()}
 }
 $('create').onclick=()=>enter('create');$('join').onclick=()=>enter('join');$('quick').onclick=()=>enter('quick');$('rated').onclick=()=>enter('rated');
 const queueParams=new URLSearchParams(location.search);if(queueParams.get('queue')==='rated'&&$('name').value.trim()){const size=queueParams.get('size');if(['2','3','6','10'].includes(size))$('quick-size').value=size;setTimeout(()=>enter('rated'),0)}
 async function showRating(){try{const r=await api('rating');$('rating').textContent='Rating '+r.rating+' · '+r.games+' matches · '+r.wins+' wins'}catch{$('rating').textContent='Rating unavailable'}}void showRating();
+let listing=false;
 async function refreshRooms(){
- if(room||busy)return;
+ if(room||busy||document.hidden||listing)return;
+ listing=true;
  try{const {rooms}=await api('rooms');if(room)return;
   const box=$('public-rooms');box.replaceChildren();
   $('directory-count').textContent=rooms.length?'· '+rooms.length:'';if(!rooms.length){box.textContent='No open rooms. Host one or try Quick Play.';return}
@@ -154,12 +215,12 @@ async function refreshRooms(){
    row.className='party-public-row';const code=document.createElement('b');code.textContent=r.code;label.textContent=r.host+' · '+r.count+'/'+r.capacity+' · IN THE LOBBY'+(r.quick?' · QUICK':'');row.append(code);
    join.textContent='JOIN';join.onclick=()=>{$('code').value=r.code;void enter('join')};row.append(label,join);box.append(row);
   }
- }catch(e){if(!room)$('public-rooms').textContent='Could not load public rooms.'}
+ }catch(e){if(!room)$('public-rooms').textContent='Could not load public rooms.'}finally{listing=false}
 }
 $('refresh-rooms').onclick=refreshRooms;void refreshRooms();setInterval(refreshRooms,10000);
-$('leave').onclick=async()=>{if(!room||busy)return;busy=true;clearInterval(timer);try{await api('leave',{code:room.code});try{sessionStorage.removeItem('ok:party-room')}catch{}location.href='/party.html'}catch(e){busy=false;error(e.message);timer=setInterval(poll,500)}};
+$('leave').onclick=async()=>{if(!room||busy)return;busy=true;stopped=true;clearTimeout(timer);controller?.abort();try{await api('leave',{code:room.code});try{sessionStorage.removeItem('ok:party-room')}catch{}location.href='/party.html'}catch(e){busy=false;error(e.message);stopped=false;schedule()}};
 
-async function command(action){if(busy||!room)return;busy=true;controls();try{show(await api(action,{code:room.code}));error('')}catch(e){error(e.message)}finally{busy=false;controls();void poll()}}
+async function command(action){if(busy||!room)return;busy=true;controls();try{show(await api(action,{code:room.code}));error('')}catch(e){error(e.message)}finally{busy=false;controls();schedule(100)}}
 $('start').onclick=()=>command('start');$('rematch').onclick=()=>command('rematch');
 $('answer-form').onsubmit=async e=>{
  e.preventDefault();if(!ownTurn()||busy)return;const answer=$('answer').value.trim();if(!answer)return;
@@ -170,7 +231,7 @@ $('answer-form').onsubmit=async e=>{
   if(r.state){show(r.state);sound.event('submit')}
   else if(r.correction){confirmation=r.correction;$('answer').value=r.correction;$('submit').textContent='CONFIRM';$('note').textContent='Did you mean '+r.correction+'?'}
   else if(r.rejected){confirmation=null;$('submit').textContent='PASS →';$('note').textContent=r.message;sound.event('reject')}
- }catch(e){$('note').textContent=e.message}finally{busy=false;controls();void poll()}
+ }catch(e){$('note').textContent=e.message}finally{busy=false;controls();schedule(100)}
 };
 $('answer').oninput=()=>{if($('answer').value!==confirmation){confirmation=null;$('submit').textContent='PASS →';$('note').textContent=''}controls()};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('copy').textContent='COPIED'}catch{error('Share room code '+room.code)}};
@@ -179,7 +240,7 @@ $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.hre
 (async()=>{
  const code=$('code').value;if(!code||busy||room)return;
  busy=true;
- try{const res=await fetch('/api/party/status?code='+encodeURIComponent(code),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(res.ok){show(await res.json());clearInterval(timer);timer=setInterval(poll,500)}}catch{}finally{busy=false;controls()}
+ try{const res=await fetch('/api/party/status?code='+encodeURIComponent(code),{cache:'no-store',signal:AbortSignal.timeout(10000)});if(res.ok){show(await res.json());schedule(450)}}catch{}finally{busy=false;controls()}
 })();
 
 installViewport({onChange:m=>{if(m.keyboard&&[$('answer'),$('chat-message')].includes(document.activeElement))requestAnimationFrame(()=>{const input=document.activeElement;if(![$('answer'),$('chat-message')].includes(input))return;const r=input.getBoundingClientRect();if(r.bottom>m.top+m.height-8||r.top<m.top)input.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'})})}});

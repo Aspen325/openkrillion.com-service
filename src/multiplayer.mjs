@@ -34,14 +34,29 @@ async function cleanup(db,now) {
   ]);
   lastCleanup=now;
 }
+const rosterSQL=`SELECT r.*,
+  (SELECT json_group_array(json_array(name,player,joined_at)) FROM mp_members WHERE code=r.code) AS roster,
+  (SELECT json_group_array(json_array(player,round,score,tier,answer)) FROM mp_answers WHERE code=r.code) AS scores
+  FROM mp_rooms r`;
+const readSnapshot=(db,code)=>db.prepare(rosterSQL+' WHERE r.code=?').bind(code).first();
 async function snapshot(db,room,player,now) {
+  // Read the clock, roster and scores together, including during a rematch.
+  // Only the public projection below may leave the server.
+  if(!room.roster)room=await readSnapshot(db,room.code);
   const stage=clock(room.starts_at,now);
   const completed=stage.phase==='finished'?7:stage.round===null?0:stage.round+(stage.phase==='intermission'?1:0);
-  const members=(await db.prepare('SELECT m.name,m.player,m.joined_at,COALESCE(SUM(CASE WHEN a.round<? THEN a.score ELSE 0 END),0) AS score FROM mp_members m LEFT JOIN mp_answers a ON a.code=m.code AND a.player=m.player WHERE m.code=? GROUP BY m.player,m.name,m.joined_at ORDER BY score DESC,m.joined_at,m.player').bind(completed,room.code).all()).results;
-  const mine=stage.round===null?null:await db.prepare('SELECT answer,tier,score FROM mp_answers WHERE code=? AND player=? AND round=?').bind(room.code,player,stage.round).first();
-  const puzzle=JSON.parse(room.puzzle);
   const revealRound=stage.phase==='intermission'?stage.round:stage.phase==='finished'?6:null;
-  const revealed=revealRound===null?[]:(await db.prepare('SELECT m.player,a.answer,a.tier,COALESCE(a.score,0) AS score FROM mp_members m LEFT JOIN mp_answers a ON a.code=m.code AND a.player=m.player AND a.round=? WHERE m.code=?').bind(revealRound,room.code).all()).results;
+  const members=JSON.parse(room.roster).map(([name,player,joined_at])=>({name,player,joined_at,score:0}));
+  const byId=new Map(members.map(m=>[m.player,m]));
+  const revealed=[];
+  let mine=null;
+  for(const [id,round,score,tier,answer] of JSON.parse(room.scores)){
+    if(round<completed)byId.get(id).score+=score;
+    if(round===stage.round&&id===player)mine={answer,tier,score};
+    if(round===revealRound)revealed.push({player:id,answer,tier,score});
+  }
+  members.sort((a,b)=>b.score-a.score||a.joined_at-b.joined_at||(a.player<b.player?-1:a.player>b.player?1:0));
+  const puzzle=JSON.parse(room.puzzle);
   const revealByPlayer=new Map(revealed.map(r=>[r.player,r]));
   const ordered=[...members].sort((a,b)=>a.joined_at-b.joined_at||a.player.localeCompare(b.player));
   const slots=new Map(ordered.map((m,i)=>[m.player,i]));
@@ -85,7 +100,7 @@ async function vote(env,initial,player,data,now,puzzleFor){
         .bind(JSON.stringify({...puzzle,mpVotes:[...votes]}),...args).run();
       if(!updated.meta.changes)continue;
     }
-    return json(await snapshot(db,await getRoom(db,code),player,now()));
+    return json(await snapshot(db,await readSnapshot(db,code),player,now()));
   }
   return fail('Votes changed. Please try again.',409);
 }
@@ -95,8 +110,9 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
   if(request.method==='GET'&&path==='/api/multiplayer/status'){
     const code=cleanCode(url.searchParams.get('code'));
     if(!validCode(code)||!player)return fail('Room not found.',404);
-    const room=await getRoom(db,code);
-    if(!room||room.expires_at<=now()||!await getMember(db,code,player))return fail('Room not found or expired. Join again.',404);
+    const room=await db.prepare(rosterSQL+` WHERE r.code=? AND r.expires_at>?
+      AND EXISTS(SELECT 1 FROM mp_members WHERE code=r.code AND player=?)`).bind(code,now(),player).first();
+    if(!room||room.expires_at<=now())return fail('Room not found or expired. Join again.',404);
     return json(await snapshot(db,room,player,now()));
   }
   if(request.method!=='POST')return fail('Unknown endpoint.',404);
@@ -120,7 +136,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
       const result=await db.prepare('INSERT OR IGNORE INTO mp_rooms(code,host,puzzle,created_at,expires_at) VALUES(?,?,?,?,?)').bind(code,id,JSON.stringify(puzzle),created,created+ROOM_MS).run();
       if(!result.meta.changes)continue;
       await db.prepare('INSERT INTO mp_members(code,player,name,joined_at) VALUES(?,?,?,?)').bind(code,id,name,created).run();
-      return json(await snapshot(db,await getRoom(db,code),id,now()),201,cookie(id,url));
+      return json(await snapshot(db,await readSnapshot(db,code),id,now()),201,cookie(id,url));
     }
     return fail('Could not create room. Try again.',503);
   }
@@ -135,7 +151,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
       await db.prepare('INSERT OR IGNORE INTO mp_members(code,player,name,joined_at) SELECT code,?,?,? FROM mp_rooms WHERE code=? AND starts_at IS NULL AND expires_at>? AND (SELECT COUNT(*) FROM mp_members WHERE code=?)<?').bind(id,name,now(),code,now(),code,MAX_PLAYERS).run();
       if(!await getMember(db,code,id))return fail('Room is full or the game has already started.',409);
     }
-    return json(await snapshot(db,await getRoom(db,code),id,now()),200,cookie(id,url));
+    return json(await snapshot(db,await readSnapshot(db,code),id,now()),200,cookie(id,url));
   }
   if(!player||!await getMember(db,code,player))return fail('Join the room first.',403);
   if(path==='/api/multiplayer/rematch')return vote(env,room,player,data,now,puzzleFor);
@@ -143,7 +159,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
     if(room.host!==player)return fail('Only the host can start.',403);
     const start=now()+5000;
     await db.prepare('UPDATE mp_rooms SET starts_at=? WHERE code=? AND host=? AND starts_at IS NULL AND expires_at>? AND (SELECT COUNT(*) FROM mp_members WHERE code=?)>=2').bind(start,code,player,start+7*SLOT_MS,code).run();
-    const fresh=await getRoom(db,code);
+    const fresh=await readSnapshot(db,code);
     if(fresh.starts_at===null)return fail('At least two players are needed, or the room is expiring.',409);
     return json(await snapshot(db,fresh,player,now()));
   }
@@ -167,7 +183,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
       db.prepare('INSERT OR IGNORE INTO mp_answers(code,player,round,answer,tier,score) SELECT code,?,?,?,?,? FROM mp_rooms WHERE code=? AND starts_at=?').bind(player,stage.round,match.answer,match.tier,TIERS[match.tier].score,code,room.starts_at),
       db.prepare('UPDATE mp_rooms SET starts_at=starts_at-? WHERE code=? AND starts_at=? AND (SELECT COUNT(*) FROM mp_answers WHERE code=? AND round=?)=(SELECT COUNT(*) FROM mp_members WHERE code=?)').bind(remaining,code,room.starts_at,code,stage.round,code)
     ]);
-    const fresh=await getRoom(db,code);
+    const fresh=await readSnapshot(db,code);
     if(!insert.meta.changes){
       const duplicate=await db.prepare('SELECT 1 AS submitted FROM mp_answers WHERE code=? AND player=? AND round=?').bind(code,player,stage.round).first();
       if(!duplicate)return fail('This answer window is closed.',409);

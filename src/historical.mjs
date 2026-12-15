@@ -28,6 +28,11 @@ async function fetchText(path,max){
 async function getMeta(date){
  if(date===FIRST)return FIRST_META;
  if(metaCache.has(date))return metaCache.get(date);
+ const key=date+'/meta.json';
+ if(!pending.has(key))pending.set(key,loadMeta(date).finally(()=>pending.delete(key)));
+ return pending.get(key);
+}
+async function loadMeta(date){
  const m=JSON.parse(await fetchText(date+'/meta.json',65536));
  if(m.game_id!==date||m.mode!=='daily'||m.prompts?.length!==7)throw Error('Invalid archive edition');
  metaCache.set(date,m);if(metaCache.size>32)metaCache.delete(metaCache.keys().next().value);

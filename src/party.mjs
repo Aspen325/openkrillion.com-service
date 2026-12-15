@@ -1,5 +1,6 @@
+import {waitForChange,notifyChange} from './party-watch.mjs';
 import {resolveAnswer} from './archive.mjs';
-import {ratingFor,ratingBand,ratingResults,settleRatings} from './party-rating.mjs';
+import {ratingFor,ratingBand,ratingResults} from './party-rating.mjs';
 import {advance,alreadyUsed,pass,partyView,startMatch,START_HEARTS,currentRound,needsEdition} from './party-rules.mjs';
 import {roomRules,DEFAULT_RULES} from './party-config.mjs';
 const TTL=2*60*60*1000,MAX_PLAYERS=16,LOBBY_LEASE=90000,HEARTBEAT=15000,alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -29,12 +30,25 @@ function shuffle(n){const a=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i-
 const get=(db,code)=>db.prepare('SELECT version,state,expires_at FROM party_rooms WHERE code=?').bind(code).first();
 const ratedConflict="EXISTS(SELECT 1 FROM party_rooms r JOIN json_each(r.state,'$.players') p WHERE r.code<>? AND r.expires_at>? AND json_extract(r.state,'$.rated')=1 AND json_extract(r.state,'$.phase') IN ('lobby','playing','pop') AND json_extract(p.value,'$.id')=? AND (json_extract(r.state,'$.phase')<>'lobby' OR CAST(json_extract(p.value,'$.seen') AS INTEGER)>?))";
 async function save(db,code,version,s,guard=null){
- if(s.rated&&s.phase==='finished'){
+ const saved=await commitRoom(db,code,version,s,guard);
+ if(saved)notifyChange(db,code);
+ return saved;
+}
+async function commitRoom(db,code,version,s,guard){
+ if(s.rated&&s.phase==='finished'&&!s.ratingsRecorded){
+  s.ratingsRecorded=true;
   const updates=[db.prepare('UPDATE party_rooms SET state=?,version=version+1 WHERE code=? AND version=?').bind(JSON.stringify(s),code,version),...ratingResults(s).map(r=>db.prepare("INSERT OR IGNORE INTO party_rating_results(match_id,player,delta,placement,played_at) SELECT ?,?,?,?,? FROM party_rooms WHERE code=? AND json_extract(state,'$.matchId')=? AND json_extract(state,'$.phase')='finished'").bind(s.matchId,r.player,r.delta,r.placement,Date.now(),code,s.matchId))];
   const [result]=await db.batch(updates);return !!result.meta.changes;
  }
  const result=guard?await db.prepare('UPDATE party_rooms SET state=?,version=version+1 WHERE code=? AND version=? AND NOT '+ratedConflict).bind(JSON.stringify(s),code,version,code,guard.time,guard.id,guard.time-LOBBY_LEASE).run():await db.prepare('UPDATE party_rooms SET state=?,version=version+1 WHERE code=? AND version=?').bind(JSON.stringify(s),code,version).run();
  return !!result.meta.changes;
+}
+export async function publicRooms(db,time=Date.now()){
+ const rows=await listLobbies(db,time);
+ return {rooms:rows.map(({s})=>{
+  const players=s.players.filter(p=>active(p,time));
+  return {code:s.code,host:players.find(p=>p.id===s.host)?.name||players[0]?.name||'',count:players.length,capacity:capacity(s),quick:!!s.quick};
+ }).filter(r=>r.count>0&&r.count<r.capacity).slice(0,40)};
 }
 export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now,fuse}){
  const db=env.DB,action=url.pathname.split('/').at(-1);
@@ -51,8 +65,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
  if(action==='rating')return request.method==='GET'?json(await ratingFor(db,player)):fail('Unknown endpoint.',404);
  if(action==='rooms'){
   if(request.method!=='GET')return fail('Unknown endpoint.',404);
-  const time=now(),rows=await listLobbies(db,time);
-  return json({rooms:rows.map(({s})=>{const players=s.players.filter(p=>active(p,time));return {code:s.code,host:players.find(p=>p.id===s.host)?.name||players[0]?.name||'',count:players.length,capacity:capacity(s),quick:!!s.quick}}).filter(r=>r.count>0&&r.count<r.capacity).slice(0,40)});
+  return json(await publicRooms(db,now()));
  }
  const id=player||crypto.randomUUID(),name=env.ROOM_ADMIN_JOIN?'OpenKrillion Admin':cleanName(data.name).replace(/^OpenKrillion Admin$/i,'Diver');
  if(action==='create'||action==='quick'||action==='rated'){
@@ -99,6 +112,7 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
  const code=String(data.code||url.searchParams.get('code')||'').trim().toUpperCase();
  if(!/^[A-HJ-NP-Z2-9]{8}$/.test(code))return fail('Enter a valid eight-character room code.');
  let matched=null;
+ let watch=env.PLATFORM==='vercel'&&action==='status'&&request.method==='GET'&&url.searchParams.get('since');
  for(let attempt=0;attempt<6;attempt++){
   const row=await get(db,code);if(!row||row.expires_at<=now())return fail('Room not found or expired.',404);
   const s=JSON.parse(row.state),time=now();
@@ -139,7 +153,15 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
    }catch{/* Keep the current deck on upstream failure. */}
   }
   if(advance(s,now(),fuse)){if(!await save(db,code,row.version,s))continue;continue}
-  if(s.rated&&s.phase==='finished')await settleRatings(db,s,now());
+  // Rated results are committed in the same transaction as the final pop.
+  if(watch===String(row.version)){
+   watch=false;
+   const until=Math.min(Date.now()+7700,row.expires_at,s.deadline??Infinity,
+    s.phase==='lobby'?s.players[index].seen+HEARTBEAT:Infinity);
+   const changed=await waitForChange(db,code,row.version,request.signal,until);
+   if(changed||now()>=row.expires_at||s.deadline!=null&&now()>=s.deadline||
+      s.phase==='lobby'&&now()-s.players[index].seen>=HEARTBEAT)continue;
+  }
   const view=()=>partyView(s,id,now(),row.version);
   if(action==='status'||action==='join')return json(view(),200,action==='join'?cookie(id,url):{});
   if(action==='chat'){

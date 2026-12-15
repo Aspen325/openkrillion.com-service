@@ -81,7 +81,7 @@ function playReveal(){
  };
  dropFrame=requestAnimationFrame(frame);
 }
-let voting=false,lastVotePoll=0;
+let voting=false;
 function updateVote(){
  const button=$('mp-rematch'),note=$('mp-votes'),vote=room?.rematch;
  if(!button||!vote)return;
@@ -96,12 +96,12 @@ function updateVote(){
 }
 async function voteAgain(){
  if(voting||!room?.rematch?.available)return;
- voting=true;updateVote();error('');
+ revision++;voting=true;updateVote();error('');
  try{
    const next=await api('rematch',{code:room.code,match:room.rematch.match,ready:!room.rematch.ready.includes(me()?.slot)});
-   show(next);
+   show(next);signalChange();
  }catch(e){error(e.message)}
- finally{voting=false;updateVote()}
+ finally{voting=false;updateVote();schedule()}
 }
 function finalResults(){
  cancelAnimationFrame(dropFrame);phase('done');sound.event('surface');scene.moveCamera(-45,3000,easeOut);
@@ -175,18 +175,47 @@ function tick(){
  if(room.phase==='intermission'){$('timer-number').textContent='0';root.style.setProperty('--time',0)}
  if(view==='plunge'||view==='landed')$('depth').textContent=Math.round(scene.depth).toLocaleString('en-US')+'m';
 }
-async function poll(){
- if(!room||polling||busy||voting)return;
- if(room.phase==='finished'){
-   if(document.hidden||!room.rematch?.available||Date.now()-lastVotePoll<1500)return;
-   lastVotePoll=Date.now();
+let failures=0,stopped=false,activity=Date.now(),revision=0;
+function schedule(delay){
+ clearTimeout(pollTimer);
+ if(stopped||!room||document.hidden||room.phase==='finished'&&!room.rematch?.available)return;
+ if(delay==null){
+  const idle=Date.now()-activity;
+  if(failures)delay=Math.min(12000,800*2**failures)*(.85+Math.random()*.3);
+  else if(room.phase==='lobby')delay=room.players.length===1&&idle>60000?3000:850;
+  else if(room.phase==='finished')delay=room.rematch.ready.length||idle<30000?1500:Math.min(15000,idle/10);
+  // Countdown, preview and reveal cannot change before the server deadline.
+  // Early closure requires our own submission. Recheck for another tab too.
+  else delay=Math.min(msLeft()+8,room.phase!=='answer'?Infinity:room.submitted||locked?800:6000);
  }
- polling=true;const current=epoch;
- try{const next=await api('status');if(epoch===current&&room){show(next);error('')}}
- catch(e){if(epoch===current){error(e.message);if(e.status===404)clearInterval(pollTimer)}}
- finally{if(epoch===current)polling=false}
+ pollTimer=setTimeout(poll,Math.max(0,delay));
 }
-function beginPolling(){clearInterval(pollTimer);pollTimer=setInterval(poll,850)}
+async function poll(){
+ if(stopped||!room||document.hidden||polling)return;
+ if(busy||voting){schedule(120);return}
+ polling=true;const current=revision;
+ try{
+  const next=await api('status');
+  if(current===revision){show(next);failures=0;error('')}
+ }catch(e){
+  if(current===revision){failures++;error(e.message);if([403,404].includes(e.status))stopped=true}
+ }finally{polling=false;schedule()}
+}
+function beginPolling(){stopped=false;schedule()}
+function wake(){
+ activity=Date.now();failures=0;
+ if(room)schedule(0);
+ else void refreshMultiplayerDaily();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(pollTimer);else wake()});
+addEventListener('online',wake);
+addEventListener('pageshow',e=>{if(e.persisted)wake()});
+for(const event of ['pointerdown','keydown'])addEventListener(event,()=>{
+ if(Date.now()-activity>30000&&['lobby','finished'].includes(room?.phase))schedule(0);
+ activity=Date.now();
+});
+addEventListener('storage',e=>{if(e.key==='ok:mp-change'&&room)wake()});
+function signalChange(){try{localStorage.setItem('ok:mp-change',String(Date.now()))}catch{}}
 async function enter(action){
  if(busy)return;busy=true;const current=++epoch;error('');$('create').disabled=$('join').disabled=true;void sound.init();
  const name=$('name').value.trim(),code=$('code').value.trim().toUpperCase();
@@ -195,19 +224,19 @@ async function enter(action){
  finally{if(current===epoch){busy=false;$('create').disabled=$('join').disabled=false;if(room)show(room)}}
 }
 $('create').onclick=()=>enter('create');$('join').onclick=()=>enter('join');
-$('start').onclick=async()=>{if(busy||!room)return;busy=true;const current=epoch;$('start').disabled=true;void sound.init();try{const next=await api('start',{code:room.code});if(current!==epoch)return;show(next);error('')}catch(e){if(current===epoch)error(e.message)}finally{if(current===epoch){busy=false;if(room)show(room)}}};
+$('start').onclick=async()=>{if(busy||!room)return;revision++;busy=true;const current=epoch;$('start').disabled=true;void sound.init();try{const next=await api('start',{code:room.code});if(current!==epoch)return;show(next);error('')}catch(e){if(current===epoch)error(e.message)}finally{if(current===epoch){busy=false;if(room)show(room);schedule()}}};
 $('answer-form').onsubmit=async e=>{
  e.preventDefault();if(busy||!room||room.phase!=='answer'||locked||!msLeft())return;
  const answer=$('answer').value.trim();if(!answer)return;
- busy=true;$('submit-btn').disabled=true;const code=room.code,round=room.round,current=epoch;
+ revision++;let reconcile=true;busy=true;$('submit-btn').disabled=true;const code=room.code,round=room.round,current=epoch;
  try{
   const result=await api('answer',{code,round,answer,confirm:confirmation===answer});
   if(epoch!==current||!room||room.round!==round)return;
   if(result.correction){confirmation=result.correction;$('answer').value=result.correction;$('submit-btn').textContent='CONFIRM';$('answer-status').className='answer-status correction';$('answer-status').textContent='Did you mean '+result.correction+'? Press confirm.'}
   else if(result.rejected){confirmation=null;$('submit-btn').textContent='DIVE';$('answer-status').textContent=result.message;sound.event('reject');$('answer').classList.remove('shake');void $('answer').offsetWidth;$('answer').classList.add('shake');if(settings.clearRejected)$('answer').value=''}
-  else if(result.accepted){locked=true;confirmation=null;sound.event('submit');$('answer-status').textContent='Answer locked in · waiting for other divers';if(result.state)show(result.state)}
+  else if(result.accepted){locked=true;confirmation=null;sound.event('submit');$('answer-status').textContent='Answer locked in · waiting for other divers';signalChange();if(result.state){show(result.state);reconcile=false}}
  }catch(e){if(epoch===current)error(e.message)}
- finally{if(epoch===current){busy=false;if(room){if(room.phase==='answer'){$('answer').disabled=locked;$('submit-btn').disabled=locked||!$('answer').value.trim()}void poll()}}}
+ finally{if(epoch===current){busy=false;if(room){if(room.phase==='answer'){$('answer').disabled=locked;$('submit-btn').disabled=locked||!$('answer').value.trim()}schedule(reconcile?0:undefined)}}}
 };
 $('answer').addEventListener('input',()=>{if(confirmation!==$('answer').value){confirmation=null;$('submit-btn').textContent='DIVE';$('answer-status').textContent='';$('answer-status').className='answer-status'}$('submit-btn').disabled=locked||busy||!$('answer').value.trim();const rect=$('answer').getBoundingClientRect();scene.typeAt(rect.left+rect.width/2,rect.top,2)});
 $('copy').onclick=async()=>{if(!room)return;const u=new URL(location.href);u.searchParams.set('room',room.code);try{await navigator.clipboard.writeText(u.href);$('copy').textContent='COPIED';setTimeout(()=>$('copy').textContent='COPY INVITE',1500)}catch{error('Share this room code: '+room.code)}};
@@ -215,17 +244,20 @@ $('leave').onclick=()=>{location.href='/multiplayer.html'};
 $('mute-btn').onclick=()=>{sound.mute(!sound.muted);$('mute-btn').setAttribute('aria-pressed',String(sound.muted));$('mute-btn').textContent=sound.muted?'×':'◀Ⅰ';void sound.init()};
 $('mascot').onclick=()=>{sound.event('blub');$('mascot').classList.add('poked');setTimeout(()=>$('mascot').classList.remove('poked'),900)};
 setInterval(tick,100);
+let checking=false,dailyUntil=0;
 async function refreshMultiplayerDaily(){
- if(room)return;
+ if(room||checking||document.hidden||Date.now()<dailyUntil)return;
+ checking=true;
  const option=$('mp-edition').querySelector('option[value="daily"]');
  try{
   const r=await fetch('/api/today',{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!r.ok)throw Error('Unavailable');
   const day=await r.json();
+  if(day.verifiedDaily&&!day.dailyPending)dailyUntil=day.resetsAt;
   option.disabled=day.dailyPending===true||day.dailySync!==true;
   if(option.disabled&&$('mp-edition').value==='daily')$('mp-edition').value='random';
   $('mp-daily-status').textContent=day.dailyPending?'Today’s Daily Dive is pending. Random historical rooms are available.':day.dailySync?'Today’s Daily Dive is ready.':'Random historical rooms are available.';
- }catch{option.disabled=true;$('mp-daily-status').textContent='Daily availability could not be checked. Random historical rooms are available.';}
+ }catch{option.disabled=true;$('mp-daily-status').textContent='Daily availability could not be checked. Random historical rooms are available.';}finally{checking=false}
 }
 void refreshMultiplayerDaily();setInterval(refreshMultiplayerDaily,30000);
 

@@ -1,5 +1,5 @@
 import {clock, MAX_PLAYERS} from './multiplayer.mjs';
-import {presence} from './metrics.mjs';
+import {ensurePresence} from './metrics.mjs';
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 
 export async function roomAdmin(req,env,key,worker){
@@ -11,7 +11,7 @@ export async function roomAdmin(req,env,key,worker){
  if(!['GET','POST'].includes(req.method))return reply(405,{});
  if(req.method==='POST'&&(req.headers.get('sec-fetch-site')!=='same-origin'||req.headers.get('content-type')!=='application/json'))return reply(403,{});
  const now=Date.now(),db=env.DB;
- await db.prepare(presence).run();
+ await ensurePresence(db);
  const [signals,party,mp]=await Promise.all([
    db.prepare("SELECT room,mode FROM live_play WHERE seen>unixepoch()-50 AND room<>'' GROUP BY room,mode").all(),
    db.prepare(`SELECT code,expires_at,json_extract(state,'$.capacity') AS capacity,
