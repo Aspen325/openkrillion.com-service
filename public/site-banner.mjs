@@ -7,6 +7,7 @@ const messages = [
   'fun fact: nobody in Barrington high school has ever scored higher than 480 on krillion',
   'OpenKrillion is also available at openkrillion2.vercel.app (in case this one goes away)',
   'portal 2 is the best game oat',
+  'if every bhs student gave me 18 cents, I could run this for free for a year',
 ];
 const pinnedMessage = null;
 const interval = 10 * 60 * 1000;
