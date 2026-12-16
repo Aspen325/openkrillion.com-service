@@ -33,40 +33,9 @@ if (enabled && process.env.VERCEL_ENV === 'production' && !navigator.webdriver &
       const res=await fetch('/api/metrics',{method:'POST',headers:{'Content-Type':'application/json'},
         credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7000),
         body:JSON.stringify({visitor:slot.id,mode,room})});
-      if(res.ok){previous=mode+code;refreshAt=now+20000;if(now<cutoff)showInvite((await res.json())?.ticket);}
+      if(res.ok){previous=mode+code;refreshAt=now+20000;}
     }catch{}finally{pending=false}
   }
-  const cutoff=Date.parse('2026-12-16T04:40:00Z');
-  const closes=Date.parse('2026-12-16T06:00:00Z');
-  const key='ok:boardInvite';
-  function showInvite(ticket){
-    if(!ticket||Date.now()>=closes||localStorage.getItem(key)==='done'||document.getElementById('boardInvite'))return;
-    localStorage.setItem(key,ticket);
-    const box=document.createElement('aside');
-    box.id='boardInvite';
-    box.style.cssText='position:fixed;top:calc(var(--site-banner-height,32px) + 8px);right:10px;width:min(325px,92vw);box-sizing:border-box;background:#082741;color:white;border:1px solid #65efdc;border-radius:14px;padding:12px;z-index:99999;font:15px/1.4 system-ui;max-height:60dvh;overflow:auto;box-shadow:0 6px 30px #0018';
-    box.innerHTML=`<details open><summary style="cursor:pointer;color:#65efdc">Leaderboard feedback</summary>
-    <p>hi, you are one of three people playing right now. Would you do me a favor and try out the leaderboard and then tell me what you think. Thanks.</p>
-    <textarea maxlength="300" rows="3" aria-label="Private feedback to admin" placeholder="Reply privately to the admin" style="width:100%;box-sizing:border-box;font:16px system-ui;color:#082741;background:white"></textarea>
-    <button type="button">Send</button> <button type="button">Dismiss</button><div role="status"></div></details>`;
-    const [send,dismiss]=box.querySelectorAll('button'), input=box.querySelector('textarea'),status=box.querySelector('[role=status]');
-    box.onkeydown=box.onkeyup=e=>e.stopPropagation();
-    dismiss.onclick=()=>{localStorage.setItem(key,'done');box.remove()};
-    send.onclick=async()=>{
-      const message=input.value.trim();
-      if(!message){status.textContent='Write a reply first.';return}
-      send.disabled=true;
-      try{
-        const r=await fetch('/api/metrics?feedback=1',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket,message}),signal:AbortSignal.timeout(9000)});
-        if([403,410].includes(r.status)){status.textContent='This invitation has closed.';return}
-        if(!r.ok)throw Error();
-        localStorage.setItem(key,'done');box.textContent='Thanks! Your reply was sent.';setTimeout(()=>box.remove(),3000);
-      }catch{status.textContent='Couldn’t send. Try again.';send.disabled=false}
-    };
-    document.body.append(box);
-    setTimeout(()=>box.remove(),closes-Date.now());
-  }
-  try{if(Date.now()<closes)showInvite(localStorage.getItem(key));else localStorage.removeItem(key)}catch{}
   setInterval(()=>pulse(),2000);
   document.addEventListener('visibilitychange',()=>pulse(true));
   addEventListener('pageshow',()=>pulse(true));

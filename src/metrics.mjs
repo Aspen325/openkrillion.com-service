@@ -1,24 +1,9 @@
 import {publicRooms} from './party.mjs';
 import { timingSafeEqual } from 'node:crypto';
 
-const cutoff=Date.parse('2026-12-16T04:40:00Z');
 const closes=Date.parse('2026-12-16T06:00:00Z');
 const feedbackTable="CREATE TABLE IF NOT EXISTS board_feedback (slot TEXT PRIMARY KEY, ticket TEXT UNIQUE, message TEXT, sent INTEGER)";
 const cleaned=new WeakSet();
-const initialized=new WeakSet();
-async function invite(db,visitor){
-  if(!initialized.has(db)){
-    await db.prepare(feedbackTable).run();
-    await db.batch([
-      db.prepare("INSERT OR IGNORE INTO board_feedback(slot) VALUES ('snapshot')"),
-      db.prepare(`INSERT OR IGNORE INTO board_feedback(slot,ticket)
-        SELECT visitor,lower(hex(randomblob(24))) FROM live_play
-        WHERE changes()=1 AND seen>unixepoch()-50 AND mode IN ('Daily','Historical','Practice','Multiplayer','Party','Results','Paused')
-        ORDER BY seen DESC LIMIT 3`)]);
-    initialized.add(db);
-  }
-  return (await db.prepare("SELECT ticket FROM board_feedback WHERE slot=? AND message IS NULL").bind(visitor).first())?.ticket;
-}
 const valid = /^(?:Page:(?:Home|Party|Multiplayer|About|Privacy)|Screen:(?:Small|Medium|Large)|Visit:(?:First|Same day|Next day|Within week|Later)|Load:(?:Fast|Moderate|Slow)|Active:(?:30s|2m|5m|10m|20m)|Problem:(?:Script|Promise|API|Offline)|Feature:(?:Guide|Copied|Logbook|Wardrobe|Review|Posted|Rejected|Correction|Confirmed|Timeout|Resume|Menu|Pause|Settings)|(?:Started|Completed):(?:daily|practice|historical)|Round:[1-7]|Tier:(?:miss|plankton|tooclever|rare|deepcut|evil|krillion|other|schooler)|Score:[0-7]00|Time:(?:0-5s|5-10s|10-20s|20s\+)|(?:Party|Multiplayer):(?:Entered|Finished|Playing|Lobby|Rated|Public|[1-9][0-9]? players))$/;
 const schema = 'CREATE TABLE IF NOT EXISTS site_totals(day TEXT, metric TEXT, n INTEGER NOT NULL, PRIMARY KEY(day,metric)) WITHOUT ROWID';
 export const presence = 'CREATE TABLE IF NOT EXISTS live_play (visitor TEXT PRIMARY KEY, mode TEXT NOT NULL, room TEXT NOT NULL, seen INTEGER NOT NULL) WITHOUT ROWID';
@@ -82,23 +67,15 @@ export async function metrics(req, db, key) {
   if(body.length>1500)return reply(413);
   let events;
   try{events=JSON.parse(body)}catch{return reply(400)}
-  if(new URL(req.url).searchParams.has('feedback')){
-    if(Date.now()>=closes)return reply(410);
-    const message=events?.message;
-    if(typeof message!=='string'||!message.trim()||message.length>300||typeof events.ticket!=='string'||!/^[a-f0-9]{48}$/.test(events.ticket))return reply(400);
-    await db.prepare(feedbackTable).run();
-    const row=await db.prepare("UPDATE board_feedback SET message=?,sent=unixepoch(),ticket=NULL,slot=lower(hex(randomblob(16))) WHERE ticket=? AND message IS NULL RETURNING sent").bind(message.trim(),events.ticket).first();
-    return reply(row?200:403);
-  }
+  if(new URL(req.url).searchParams.has('feedback'))return reply(410);
   if(events && !Array.isArray(events)){
     const {visitor,mode,room}=events;
     if(typeof visitor!=='string'||!/^[a-f0-9]{32}$/.test(visitor)||Object.keys(events).length!==3||
       !(solo.includes(mode)&&room===''||shared.includes(mode)&&typeof room==='string'&&/^[a-f0-9]{32}$/.test(room)))return reply(400);
     await ensurePresence(db);
-    const ticket=Date.now()<cutoff?await invite(db,visitor).catch(()=>null):null;
     await db.batch([db.prepare(purge),
       db.prepare('INSERT OR REPLACE INTO live_play(visitor,mode,room,seen) VALUES(?,?,?,unixepoch())').bind(visitor,mode,room)]);
-    return reply(200,ticket?{ticket}:null);
+    return reply(200);
   }
   if(!Array.isArray(events)||!events.length||events.length>32||!events.every(x=>typeof x==='string' && valid.test(x))) return reply(400);
   const batch=req.headers.get('X-Event-Batch');
