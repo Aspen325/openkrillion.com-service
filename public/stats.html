@@ -16,7 +16,7 @@ i{display:block;background:#5de4d0;height:5px;margin:6px 0 14px;border-radius:4p
 <strong>OPENKRILLION / OWNER</strong><h1>Dive statistics</h1>
 <form><input aria-label="Stats password" type="password" autocomplete="current-password" placeholder="Stats password" required><button>View statistics</button></form>
 <p role="status"></p>
-<main hidden><div id="live">
+<main hidden><section><h2>Leaderboard feedback</h2><div id="feedback">Loading…</div></section><div id="live">
 <strong>RIGHT NOW</strong> <small id="stamp">Connecting…</small>
 <section id="numbers"></section><section><article><h2>Playing by mode</h2><div id="modes"></div></article>
 <article><h2>Groups playing together</h2><div id="groups"></div></article></section>
@@ -190,6 +190,15 @@ async function updateLive(){
    return response.json();
  };
  try{
+ const feedback=await get('/api/metrics?feedback=1',{Authorization:'Bearer '+password}).catch(()=>null);
+ const panel=$('#feedback');
+ panel.textContent=feedback?.length?'':feedback?'No replies yet.':'Replies unavailable.';
+ for(const row of feedback||[]){
+   const p=document.createElement('p');
+   p.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';
+   p.textContent=new Date(row.sent*1000).toLocaleString()+' — '+row.message;
+   panel.append(p);
+ }
  const snapshot=await get('/api/metrics?live=1&directory=1',{Authorization:'Bearer '+password}).catch(()=>null);
  const activity=Array.isArray(snapshot)?snapshot:snapshot?.activity;
  const directory=snapshot?.directory??await get('/api/party/rooms').catch(()=>null);
