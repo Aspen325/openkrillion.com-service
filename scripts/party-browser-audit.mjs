@@ -26,6 +26,18 @@ try{
  await phone.clock.pauseAt(new Date('2026-01-01T12:00:00Z'));
  await phone.goto(base+'/about');
  const greeting = phone.locator('#site-banner');
+ const source = await (await phone.request.get(base+'/site-banner.mjs')).text();
+ const pinned = source.match(/const pinnedMessage = '([^']+)'/ )?.[1];
+ if (pinned) {
+   assert.equal(await greeting.textContent(),pinned);
+   await phone.clock.fastForward(600000);
+   assert.equal(await greeting.textContent(),pinned);
+   // Exercise the saved rotation in this page only.
+   await phone.route('**/site-banner.mjs*',route=>route.fulfill({
+     contentType:'application/javascript',body:source.replace(/const pinnedMessage = .*?;/,'const pinnedMessage = null;')
+   }));
+   await phone.reload();
+ }
  const seen = new Set();
  for (let slot=0; slot<60; slot++) {
    const message = await greeting.textContent();
@@ -36,7 +48,7 @@ try{
    assert.equal(await greeting.textContent(),message);
    await phone.clock.fastForward(1);
  }
- assert.ok(seen.size>=7,'all seven messages must appear before the cycle repeats');
+ assert.ok(seen.size>=8,'all eight messages must appear before the cycle repeats');
  assert.equal(await greeting.textContent(),[...seen][0]);
  await phone.clock.fastForward(50*60000);
  await phone.clock.resume();
