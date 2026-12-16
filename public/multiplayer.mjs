@@ -89,10 +89,15 @@ function updateVote(){
  const ready=vote.ready.includes(me()?.slot);
  button.disabled=voting||!vote.available;
  button.setAttribute('aria-pressed',String(ready));
- button.textContent=voting?'SAVING…':ready?'UNDO VOTE':'PLAY AGAIN';
- const waiting=room.players.filter(p=>!vote.ready.includes(p.slot)).map(p=>p.me?'you':p.name);
- const summary=vote.available?vote.ready.length+' / '+room.players.length+' ready · New random dive when everyone votes.'+
-   (vote.ready.length?' Waiting for '+waiting.join(', ')+'.':''):'Room expiring. Create a new room to play again.';
+ button.textContent=voting?'SAVING…':ready?'READY · UNDO VOTE':'PLAY AGAIN';
+ const waiting=room.players.filter(p=>!vote.ready.includes(p.slot));
+ for(const player of room.players){
+   const badge=$('mp-ready-'+player.slot);
+   const label=vote.available&&vote.ready.includes(player.slot)?' · READY':'';
+   if(badge&&badge.textContent!==label)badge.textContent=label;
+ }
+ const summary=vote.available?vote.ready.length+' / '+room.players.length+' ready · '+
+   (waiting.length===1&&ready?'Waiting for '+waiting[0].name+'.':'A new random dive starts when everyone is ready.'):'Room expiring. Create a new room to play again.';
  if(note.textContent!==summary)note.textContent=summary;
 }
 async function voteAgain(){
@@ -112,12 +117,16 @@ function finalResults(){
  const top=room.players[0]?.score||0,winners=room.players.filter(p=>p.score===top).map(p=>p.name),winner=document.createElement('p');winner.textContent=(winners.length===1?'Winner: ':'Tie: ')+winners.join(', ');
  const own=document.createElement('div');own.className='result-score';const score=document.createElement('strong'),depth=document.createElement('span');score.textContent=me()?.score||0;depth.textContent=(me()?.score||0)*10+'m';own.append(score,depth);
  const date=document.createElement('p');date.textContent=room.originalDate?(room.verifiedDaily?'Daily edition: ':'Historical edition: ')+room.originalDate:'';
- results.append(header,title,winner,own,date);
+ results.append(header);
  const vote=document.createElement('button'),note=document.createElement('p');
  vote.id='mp-rematch';vote.type='button';vote.onclick=voteAgain;
  note.id='mp-votes';note.setAttribute('aria-live','polite');
- results.append(vote,note);results.scrollTop=0;
- for(const [i,p] of room.players.entries()){const row=document.createElement('div'),name=document.createElement('span'),points=document.createElement('strong');row.className='mp-final-row';name.textContent=(i+1)+'. '+p.name+(p.me?' (you)':'');points.textContent=p.score+' pts';row.append(name,points);results.append(row)}
+ const controls=document.createElement('div');
+ controls.style.cssText='position:sticky;top:0;z-index:2;background:#08172bfa;border-radius:12px;padding:1px 12px 10px;margin:12px auto;text-align:center;max-width:440px';
+ note.style.marginBottom='0';
+ controls.append(vote,note);
+ results.append(controls,title,winner,own,date);results.scrollTop=0;
+ for(const [i,p] of room.players.entries()){const row=document.createElement('div'),name=document.createElement('span'),points=document.createElement('strong');row.className='mp-final-row';name.textContent=(i+1)+'. '+p.name+(p.me?' (you)':'');points.textContent=p.score+' pts';const badge=document.createElement('small');badge.id='mp-ready-'+p.slot;badge.style.color='#62f4da';name.append(badge);row.append(name,points);results.append(row)}
  const again=document.createElement('a');again.href='/multiplayer.html';again.className='quiet';again.textContent='BACK TO LOBBY';again.style.display='inline-block';again.style.marginTop='20px';results.append(again);setHud();
 }
 function show(next){
@@ -147,7 +156,10 @@ function show(next){
  updateBoard();
  if(active){
   if(room.phase==='countdown'){phase('preview');$('prompt-card').hidden=true;$('preview-label').hidden=false;setHud();}
-  else if(room.phase==='finished'){if(view!=='done')finalResults();updateVote()}
+  else if(room.phase==='finished'){
+   if(view!=='done'||previous?.rematch?.match!==room.rematch?.match)finalResults();
+   updateVote();
+  }
   else {
    const key=room.code+':'+room.round;
    if(roundKey!==key){roundKey=key;resetRound();$('prompt-number').textContent='PROMPT '+(room.round+1)+' OF 7';$('prompt-text').textContent=room.prompt;phase('preview');$('prompt-card').hidden=false;scene.roundIndex=room.round;const base=(me()?.score||0)-(room.roundResults?.find(p=>p.me)?.score||0);scene.round(base*10);sound.event('begin');setHud(base)}
