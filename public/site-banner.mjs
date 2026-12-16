@@ -8,7 +8,7 @@ const messages = [
   'OpenKrillion is also available at openkrillion2.vercel.app (in case this one goes away)',
   'portal 2 is the best game oat',
 ];
-const pinnedMessage = 'Luis Castro is playing this game instead of studying right now';
+const pinnedMessage = null;
 const interval = 10 * 60 * 1000;
 export const bannerConfig = {messages, pinnedMessage};
 if (typeof document !== 'undefined') startBanner();
