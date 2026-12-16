@@ -1,3 +1,4 @@
+import {requestRefresh} from './site-control.mjs';
 import {partyView} from './party-rules.mjs';
 import {watchMultiplayer,clock, MAX_PLAYERS} from './multiplayer.mjs';
 import {ensurePresence} from './metrics.mjs';
@@ -12,6 +13,12 @@ export async function roomAdmin(req,env,key,worker){
  if(!['GET','POST'].includes(req.method))return reply(405,{});
  if(req.method==='POST'&&(req.headers.get('sec-fetch-site')!=='same-origin'||req.headers.get('content-type')!=='application/json'))return reply(403,{});
  const now=Date.now(),db=env.DB;
+ if(req.method==='POST' && url.searchParams.has('refresh')){
+   const body=await req.json().catch(()=>null);
+   if(body?.action!=='refresh-all')return reply(400,{error:'Missing refresh confirmation.'});
+   if(!await requestRefresh(db,now))return reply(429,{error:'Wait 30 seconds between refreshes.'});
+   return reply(200,{ok:true});
+ }
  const sign=value=>createHmac('sha256',key).update('watch:'+value).digest('hex');
  if(req.method==='POST'&&url.searchParams.has('watch')){
    const {token}=await req.json().catch(()=>null)||{};
