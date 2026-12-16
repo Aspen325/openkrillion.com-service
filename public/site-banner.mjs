@@ -8,6 +8,7 @@ const messages = [
   'OpenKrillion is also available at openkrillion2.vercel.app (in case this one goes away)',
   'portal 2 is the best game oat',
 ];
+const pinnedMessage = 'Luis Castro is playing this game instead of studying right now';
 const interval = 10 * 60 * 1000;
 const banner = document.getElementById('site-banner');
 let timer;
@@ -16,9 +17,9 @@ let timer;
 function refresh() {
   clearTimeout(timer);
   const now = Date.now();
-  const message = messages[Math.floor(now / interval) % messages.length];
+  const message = pinnedMessage ?? messages[Math.floor(now / interval) % messages.length];
   if (banner.textContent !== message) banner.textContent = message;
-  timer = setTimeout(refresh, interval - (now % interval));
+  if (pinnedMessage == null) timer = setTimeout(refresh, interval - (now % interval));
 }
 
 refresh();
