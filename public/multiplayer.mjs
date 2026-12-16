@@ -15,9 +15,18 @@ scene.lowPower=!!settings.lowPower;document.body.classList.toggle('low-power',sc
 sound.mute(!!settings.muted);
 installViewport();
 const error=msg=>{$('error').textContent=msg||'';$('mp-game-error').textContent=msg||''};
-async function api(action,data){
- const url='/api/multiplayer/'+action+(data===undefined?'?code='+encodeURIComponent(room.code):'');
- const res=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(15000),...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
+let statusController;
+function waitKey(){
+ if(failures||refreshPending)return '';
+ if(room.phase==='answer'&&room.submitted)return 'a'+room.round+':'+room.deadline;
+ if(Date.now()-activity>60000)return '';
+ if(room.phase==='lobby')return 'l'+room.players.length;
+ if(room.phase==='finished'&&room.rematch.available)return 'f'+room.rematch.match+':'+room.rematch.ready.join(',');
+ return '';
+}
+async function api(action,data,signal,wait=''){
+ const url='/api/multiplayer/'+action+(data===undefined?'?code='+encodeURIComponent(room.code)+(wait?'&wait='+encodeURIComponent(wait):''):'');
+ const res=await fetch(url,{cache:'no-store',signal:signal||AbortSignal.timeout(15000),...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
  const json=await res.json();if(!res.ok){const e=new Error(json.error||'Connection lost.');e.status=res.status;throw e;}return json;
 }
 const color=p=>colors[p.slot%colors.length]||colors[0];
@@ -102,7 +111,7 @@ function updateVote(){
 }
 async function voteAgain(){
  if(voting||!room?.rematch?.available)return;
- revision++;voting=true;updateVote();error('');
+ revision++;statusController?.abort();voting=true;updateVote();error('');
  try{
    const next=await api('rematch',{code:room.code,match:room.rematch.match,ready:!room.rematch.ready.includes(me()?.slot)});
    show(next);signalChange();
@@ -208,21 +217,29 @@ async function poll(){
  if(stopped||!room||document.hidden||polling)return;
  if(busy||voting){schedule(120);return}
  polling=true;const current=revision;
+ const controller=statusController=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),15000);
+ const wait=waitKey(),started=performance.now();
+ let delay;
  try{
-  const next=await api('status');
-  if(current===revision){show(next);failures=0;error('')}
+  const next=await api('status',undefined,controller.signal,wait);
+  if(current===revision){
+   show(next.unchanged?{...room,serverNow:next.serverNow,watchUntil:next.watchUntil}:next);
+   failures=0;error('');
+   if(wait&&wait===waitKey()&&performance.now()-started>=720)delay=0;
+  }
  }catch(e){
   if(current===revision){failures++;error(e.message);if([403,404].includes(e.status))stopped=true}
- }finally{polling=false;schedule(refreshPending?0:undefined);refreshPending=false}
+ }finally{clearTimeout(timeout);statusController=null;polling=false;schedule(refreshPending?0:delay);refreshPending=false}
 }
 function beginPolling(){stopped=false;schedule()}
 function wake(){
  activity=Date.now();failures=0;
- if(polling){revision++;refreshPending=true}
+ if(polling){revision++;statusController?.abort();refreshPending=true}
  else if(room)schedule(0);
  else void refreshMultiplayerDaily();
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(pollTimer);else wake()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(pollTimer);revision++;statusController?.abort()}else wake()});
 addEventListener('online',wake);
 addEventListener('pageshow',e=>{if(e.persisted)wake()});
 for(const event of ['pointerdown','keydown'])addEventListener(event,()=>{
@@ -239,11 +256,11 @@ async function enter(action){
  finally{if(current===epoch){busy=false;$('create').disabled=$('join').disabled=false;if(room)show(room)}}
 }
 $('create').onclick=()=>enter('create');$('join').onclick=()=>enter('join');
-$('start').onclick=async()=>{if(busy||!room)return;revision++;busy=true;const current=epoch;$('start').disabled=true;void sound.init();try{const next=await api('start',{code:room.code});if(current!==epoch)return;show(next);error('')}catch(e){if(current===epoch)error(e.message)}finally{if(current===epoch){busy=false;if(room)show(room);schedule()}}};
+$('start').onclick=async()=>{if(busy||!room)return;revision++;statusController?.abort();busy=true;const current=epoch;$('start').disabled=true;void sound.init();try{const next=await api('start',{code:room.code});if(current!==epoch)return;show(next);error('')}catch(e){if(current===epoch)error(e.message)}finally{if(current===epoch){busy=false;if(room)show(room);schedule()}}};
 $('answer-form').onsubmit=async e=>{
  e.preventDefault();if(busy||!room||room.phase!=='answer'||locked||!msLeft())return;
  const answer=$('answer').value.trim();if(!answer)return;
- revision++;let reconcile=true;busy=true;$('submit-btn').disabled=true;const code=room.code,round=room.round,current=epoch;
+ revision++;statusController?.abort();let reconcile=true;busy=true;$('submit-btn').disabled=true;const code=room.code,round=room.round,current=epoch;
  try{
   const result=await api('answer',{code,round,answer,confirm:confirmation===answer});
   if(epoch!==current||!room||room.round!==round)return;

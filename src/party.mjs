@@ -1,3 +1,4 @@
+import {roomRead} from './room-reads.mjs';
 import {waitForChange,notifyChange} from './party-watch.mjs';
 import {resolveAnswer} from './archive.mjs';
 import {ratingFor,ratingBand,ratingResults} from './party-rating.mjs';
@@ -67,6 +68,10 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
  if(action==='rating')return request.method==='GET'?json(await ratingFor(db,player)):fail('Unknown endpoint.',404);
  if(action==='rooms'){
   if(request.method!=='GET')return fail('Unknown endpoint.',404);
+  if(url.searchParams.has('rating')){
+   const [directory,stats]=await Promise.allSettled([publicRooms(db,now()),ratingFor(db,player)]);
+   return json({rooms:directory.value?.rooms??null,stats:stats.value??null});
+  }
   return json(await publicRooms(db,now()));
  }
  const id=player||crypto.randomUUID(),name=env.ROOM_ADMIN_JOIN?'OpenKrillion Admin':cleanName(data.name).replace(/^OpenKrillion Admin$/i,'Diver');
@@ -116,7 +121,12 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
  let matched=null;
  let watch=env.PLATFORM==='vercel'&&action==='status'&&request.method==='GET'&&url.searchParams.get('since');
  for(let attempt=0;attempt<6;attempt++){
-  const row=await get(db,code);if(!row||row.expires_at<=now())return fail('Room not found or expired.',404);
+  const row=action==='status'&&env.PLATFORM==='vercel'
+   ?await roomRead(db,db.supportsWatching?
+     "SELECT r.code,version,state,expires_at,(SELECT until_ms FROM admin_watch WHERE room='party:'||r.code||':'||r.expires_at) AS watch_until FROM party_rooms r":
+     "SELECT r.code,version,state,expires_at FROM party_rooms r",code)
+   :await get(db,code);
+  if(!row||row.expires_at<=now())return fail('Room not found or expired.',404);
   const s=JSON.parse(row.state),time=now();
   if(s.phase==='lobby'){
    const removed=prune(s,time,id),self=s.players.find(p=>p.id===id);
@@ -160,9 +170,14 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
    watch=false;
    const until=Math.min(Date.now()+7700,row.expires_at,s.deadline??Infinity,
     s.phase==='lobby'?s.players[index].seen+HEARTBEAT:Infinity);
-   const changed=await waitForChange(db,code,row.version,request.signal,until);
+   const changed=await waitForChange(db,code,row.version,request.signal,until,row.watch_until);
    if(changed||now()>=row.expires_at||s.deadline!=null&&now()>=s.deadline||
       s.phase==='lobby'&&now()-s.players[index].seen>=HEARTBEAT)continue;
+  }
+  // Opt-in delta only when the viewer, version and room still match.
+  // Absolute fuse deadlines and other players' private fields stay server-side.
+  if(action==='status'&&request.method==='GET'&&url.searchParams.get('base')===row.version+':'+index){
+   return json({unchanged:true,version:row.version,serverNow:now(),watchUntil:row.watch_until});
   }
   const view=()=>({...partyView(s,id,now(),row.version),watchUntil:row.watch_until});
   if(action==='status'||action==='join')return json(view(),200,action==='join'?cookie(id,url):{});

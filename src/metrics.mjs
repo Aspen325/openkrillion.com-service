@@ -3,6 +3,14 @@ import { timingSafeEqual } from 'node:crypto';
 
 const closes=Date.parse('2026-12-16T06:00:00Z');
 const feedbackTable="CREATE TABLE IF NOT EXISTS board_feedback (slot TEXT PRIMARY KEY, ticket TEXT UNIQUE, message TEXT, sent INTEGER)";
+import {init as ensureControl,controlPayload} from './site-control.mjs';
+const swept=new WeakMap();
+async function sweep(db){
+  const now=Date.now();
+  if(now-(swept.get(db)??0)<30000)return;
+  swept.set(db,now);
+  try{await db.prepare(purge).run()}catch(error){swept.delete(db);throw error}
+}
 const cleaned=new WeakSet();
 const valid = /^(?:Page:(?:Home|Party|Multiplayer|About|Privacy)|Screen:(?:Small|Medium|Large)|Visit:(?:First|Same day|Next day|Within week|Later)|Load:(?:Fast|Moderate|Slow)|Active:(?:30s|2m|5m|10m|20m)|Problem:(?:Script|Promise|API|Offline)|Feature:(?:Guide|Copied|Logbook|Wardrobe|Review|Posted|Rejected|Correction|Confirmed|Timeout|Resume|Menu|Pause|Settings)|(?:Started|Completed):(?:daily|practice|historical)|Round:[1-7]|Tier:(?:miss|plankton|tooclever|rare|deepcut|evil|krillion|other|schooler)|Score:[0-7]00|Time:(?:0-5s|5-10s|10-20s|20s\+)|(?:Party|Multiplayer):(?:Entered|Finished|Playing|Lobby|Rated|Public|[1-9][0-9]? players))$/;
 const schema = 'CREATE TABLE IF NOT EXISTS site_totals(day TEXT, metric TEXT, n INTEGER NOT NULL, PRIMARY KEY(day,metric)) WITHOUT ROWID';
@@ -35,9 +43,22 @@ async function ensureReports(db){
 }
 async function live(db){
   await ensurePresence(db);
-  await db.prepare(purge).run();
+  await sweep(db);
   const {results}=await db.prepare("SELECT mode, count(*) AS n FROM live_play WHERE seen>unixepoch()-50 GROUP BY mode,room ORDER BY mode,n DESC").all();
   return results;
+}
+// This form is closed. Only cache the final list after cleanup succeeds.
+const closedFeedback=new WeakMap();
+async function feedback(db){
+  if(closedFeedback.has(db))return closedFeedback.get(db);
+  await db.prepare(feedbackTable).run();
+  if(Date.now()>=closes&&!cleaned.has(db)){
+    await db.prepare("UPDATE board_feedback SET slot=lower(hex(randomblob(16))),ticket=NULL WHERE ticket IS NOT NULL AND unixepoch()>=?").bind(closes/1000).run();
+    cleaned.add(db);
+  }
+  const rows=(await db.prepare("SELECT message,sent FROM board_feedback WHERE sent IS NOT NULL ORDER BY sent DESC").all()).results;
+  if(cleaned.has(db))closedFeedback.set(db,rows);
+  return rows;
 }
 export async function metrics(req, db, key) {
   const reply = (status, value=null) => Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -46,18 +67,13 @@ export async function metrics(req, db, key) {
     const expected = Buffer.from('Bearer '+key);
     if(!key || token.length!==expected.length || !timingSafeEqual(token,expected)) return reply(401);
     const params=new URL(req.url).searchParams;
-    if(params.has('feedback')){
-      await db.prepare(feedbackTable).run();
-      if(Date.now()>=closes&&!cleaned.has(db)){
-        await db.prepare("UPDATE board_feedback SET slot=lower(hex(randomblob(16))),ticket=NULL WHERE ticket IS NOT NULL AND unixepoch()>=?").bind(closes/1000).run();
-        cleaned.add(db);
-      }
-      return reply(200,(await db.prepare("SELECT message,sent FROM board_feedback WHERE sent IS NOT NULL ORDER BY sent DESC").all()).results);
-    }
+    if(params.has('feedback'))return reply(200,await feedback(db));
     if(params.has('live')){
       if(!params.has('directory'))return reply(200,await live(db));
-      const [activity,directory]=await Promise.allSettled([live(db),publicRooms(db)]);
-      return reply(200,{activity:activity.value??null,directory:directory.value??null});
+      const include=params.has('responses');
+      const [activity,directory,responses]=await Promise.allSettled([live(db),publicRooms(db),include?feedback(db):null]);
+      return reply(200,{activity:activity.value??null,directory:directory.value??null,
+        ...(include?{responses:responses.value??null,closed:cleaned.has(db)}:{})});
     }
     await ensureReports(db);
     return reply(200,(await db.prepare("SELECT day,metric,n FROM site_totals WHERE day>=date('now','-89 days') ORDER BY day DESC, metric").all()).results);
@@ -73,8 +89,15 @@ export async function metrics(req, db, key) {
     if(typeof visitor!=='string'||!/^[a-f0-9]{32}$/.test(visitor)||Object.keys(events).length!==3||
       !(solo.includes(mode)&&room===''||shared.includes(mode)&&typeof room==='string'&&/^[a-f0-9]{32}$/.test(room)))return reply(400);
     await ensurePresence(db);
-    await db.batch([db.prepare(purge),
-      db.prepare('INSERT OR REPLACE INTO live_play(visitor,mode,room,seen) VALUES(?,?,?,unixepoch())').bind(visitor,mode,room)]);
+    await sweep(db);
+    const upsert='INSERT INTO live_play(visitor,mode,room,seen) VALUES(?,?,?,unixepoch()) ON CONFLICT(visitor) DO UPDATE SET mode=excluded.mode,room=excluded.room,seen=excluded.seen';
+    const params=new URL(req.url).searchParams;
+    if(params.has('withControl')){
+      await ensureControl(db);
+      const row=await db.prepare(upsert+' RETURNING (SELECT generation FROM site_control WHERE id=1) AS generation').bind(visitor,mode,room).first();
+      return reply(200,controlPayload(row,params.get('tag')));
+    }
+    await db.prepare(upsert).bind(visitor,mode,room).run();
     return reply(200);
   }
   if(!Array.isArray(events)||!events.length||events.length>32||!events.every(x=>typeof x==='string' && valid.test(x))) return reply(400);

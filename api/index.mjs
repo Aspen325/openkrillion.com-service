@@ -40,7 +40,7 @@ export default {
       catch { return Response.json({error:'Connect a Turso database to this Vercel project.'},{status:503,headers:{'Cache-Control':'no-store'}}); }
     }
     if(path==='/api/metrics'&&new URL(request.url).searchParams.has('rooms'))return roomAdmin(request,env,process.env.ROOM_ADMIN_PASSWORD,worker);
-    if(path==='/api/metrics' && request.method==='GET' && new URL(request.url).searchParams.has('control')) return readControl(env.DB);
+    if(path==='/api/metrics' && request.method==='GET' && new URL(request.url).searchParams.has('control')) return readControl(env.DB,new URL(request.url).searchParams.get("tag"));
     if(path==='/api/metrics') return metrics(request,env.DB,process.env.STATS_PASSWORD);
     return worker.fetch(request,env,{});
   }

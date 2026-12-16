@@ -1,3 +1,5 @@
+import {assets} from './asset-map.mjs';
+import {bundled} from './bundles.mjs';
 import { leaderboardHTML } from './leaderboard-html.mjs';
 import { SITE } from './config.mjs';
 import { GUIDE, ZH_INTRO } from './content/guide.mjs';
@@ -17,6 +19,9 @@ export function originalFooter() {
   return `<footer class="original-footer"><p>one in a krillion. <a href="/about">Open source. Open ocean.</a></p><nav aria-label="Site footer"><a href="${SITE.repository}" target="_blank" rel="noopener noreferrer">GitHub ↗</a><a href="${SITE.repository}/issues" target="_blank" rel="noopener noreferrer">Report a bug</a><a href="/privacy">Privacy</a><a href="/about">About</a></nav><p class="independent">An independent Krillion-inspired game. Not affiliated with krillion.io.</p></footer>`;
 }
 export function homePage(lang='en',env={}) {
+  return bundled(renderHome(lang,env),env.unbundled?null:assets.home);
+}
+function renderHome(lang,env) {
   const zh=lang==='zh';
   const schema={ '@context':'https://schema.org','@type':'VideoGame',name:'OpenKrillion',alternateName:'OpenKrillion Krillion Game',url:SITE.origin,description:SITE.description,applicationCategory:'Game',gamePlatform:'Web browser',operatingSystem:'Any',inLanguage:'en',isAccessibleForFree:true,license:'https://opensource.org/license/mit',codeRepository:SITE.repository,offers:{'@type':'Offer',price:0,priceCurrency:'USD'},genre:['Trivia','Word game'] };
   return `<!doctype html><html lang="${lang}"><head>${head(undefined,undefined,'/',env)}<link rel="stylesheet" href="/leaderboard.css?v=${release}"><script type="module" src="/leaderboard.mjs?v=${release}"></script><script type="application/ld+json">${JSON.stringify(schema)}</script><link rel="stylesheet" href="/site-banner.css?v=3"><script type="module" src="/site-banner.mjs"></script></head><body class="has-site-banner" data-phase="intro"><div id="site-banner">bring back lumpyoctopus777</div><main id="game" aria-label="OpenKrillion daily trivia game"><canvas id="ocean" aria-label="Animated pixel ocean, depth increases downward"></canvas><div class="vignette" aria-hidden="true"></div><div class="danger-glow" aria-hidden="true"></div><div class="crt" aria-hidden="true"></div><div class="flash" aria-hidden="true"></div>

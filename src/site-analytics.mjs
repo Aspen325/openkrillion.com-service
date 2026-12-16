@@ -19,7 +19,7 @@ if (enabled && process.env.VERCEL_ENV === 'production' && !navigator.webdriver &
   // A browser shares one short-lived slot across tabs. Only the visible page refreshes it.
   let previous='',pending=false,refreshAt=0;
   const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
-  async function pulse(force=false){
+  async function pulse(force=false,tag=null){
     if(document.hidden||pending||!window.okPlay)return;
     pending=true;
     try{
@@ -30,15 +30,22 @@ if (enabled && process.env.VERCEL_ENV === 'production' && !navigator.webdriver &
       if(!slot||now-slot.time>60000)slot={id:hex(crypto.getRandomValues(new Uint8Array(16)))};
       localStorage.setItem('ok:live',JSON.stringify({id:slot.id,time:now}));
       const room=code?hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))).slice(0,16)):'';
-      const res=await fetch('/api/metrics',{method:'POST',headers:{'Content-Type':'application/json'},
+      const suffix=tag===null?'':'?withControl=1&tag='+encodeURIComponent(tag);
+      const res=await fetch('/api/metrics'+suffix,{method:'POST',headers:{'Content-Type':'application/json'},
         credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7000),
         body:JSON.stringify({visitor:slot.id,mode,room})});
-      if(res.ok){previous=mode+code;refreshAt=now+20000;}
+      if(res.ok){
+        previous=mode+code;refreshAt=now+20000;
+        if(tag!==null)return await res.json();
+      }
     }catch{}finally{pending=false}
   }
+  // Only opt-in clients combine presence and public controls. The normal
+  // pulse still covers state changes, old banners and failed requests.
+  window.okControlPulse=tag=>pulse(true,tag);
   setInterval(()=>pulse(),2000);
   document.addEventListener('visibilitychange',()=>pulse(true));
-  addEventListener('pageshow',()=>pulse(true));
+  addEventListener('pageshow',event=>pulse(event.persisted));
   const queue=[];
   let timer;
   function flush(){

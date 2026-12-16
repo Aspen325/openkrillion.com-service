@@ -21,7 +21,7 @@ const wrap=(sql,args=[])=>({
  async run(){return {success:true,meta:{changes:Number(db.prepare(sql).run(...args).changes)}}}
 });
 const DB={prepare:wrap,async batch(statements){db.exec('BEGIN IMMEDIATE');try{const out=[];for(const statement of statements)out.push(await statement.run());db.exec('COMMIT');return out}catch(e){db.exec('ROLLBACK');throw e}}};
-const root=resolve('public');
+const root=resolve(process.env.BROWSER_ROOT||'public');
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2'};
 const ASSETS={async fetch(request){const url=new URL(request.url),path=resolve(root,'.'+decodeURIComponent(url.pathname));if(!path.startsWith(root+sep))return new Response('Not found',{status:404});try{return new Response(await readFile(path),{headers:{'Content-Type':types[extname(path)]||'application/octet-stream'}})}catch{return new Response('Not found',{status:404})}}};
 const env={DB,ASSETS,PLATFORM:'vercel',LOCAL_DEVELOPMENT:'true',HISTORICAL_ARCHIVE:'false',REFERENCE_SYNC:'false'};

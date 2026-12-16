@@ -1,3 +1,4 @@
+import {roomRead} from './room-reads.mjs';
 import { TIERS, ROUND_MS, PREVIEW_MS } from '../public/rules.mjs';
 import { resolveAnswer } from './archive.mjs';
 
@@ -107,21 +108,80 @@ async function vote(env,initial,player,data,now,puzzleFor){
         .bind(JSON.stringify({...puzzle,mpVotes:[...votes]}),...args).run();
       if(!updated.meta.changes)continue;
     }
+    wake(db,code);
     return json(await snapshot(db,await readSnapshot(db,code),player,now()));
   }
   return fail('Votes changed. Please try again.',409);
 }
 
+// Only wait on states which previously needed sub-second repeated GETs.
+// A local commit wakes listeners directly. Other instances probe compact
+// metadata at or below the original delay, never the full answer history.
+const waiting=new WeakMap();
+function wake(db,code){waiting.get(db)?.get(code)?.wake()}
+function nextCheck(db,code,sql,delay){
+ let rooms=waiting.get(db);
+ if(!rooms){rooms=new Map();waiting.set(db,rooms)}
+ const current=rooms.get(code);
+ if(current)return current.sql===sql?current.promise:null;
+ const entry={sql};
+ entry.promise=new Promise(resolve=>{
+   const timer=setTimeout(()=>resolve(false),delay);
+   entry.wake=()=>{clearTimeout(timer);resolve(true)};
+ }).then(local=>{
+   rooms.delete(code);
+   return local?null:roomRead(db,sql,code);
+ });
+ rooms.set(code,entry);
+ return entry.promise;
+}
+function waitKey(view){
+ if(view.phase==='lobby')return 'l'+view.players.length;
+ if(view.phase==='answer'&&view.submitted)return 'a'+view.round+':'+view.deadline;
+ if(view.phase==='finished'&&view.rematch.available)return 'f'+view.rematch.match+':'+view.rematch.ready.join(',');
+ return null;
+}
+function probeSQL(db,phase){
+ const extra=phase==='lobby'?',(SELECT COUNT(*) FROM mp_members WHERE code=r.code) AS n':
+   phase==='finished'?",COALESCE(json_extract(r.puzzle,'$.mpVotes'),'[]') AS votes":
+   db.supportsWatching?",(SELECT until_ms FROM admin_watch WHERE room='multiplayer:'||r.code||':'||r.expires_at) AS watch_until":'';
+ return 'SELECT r.code,r.starts_at,r.expires_at'+extra+' FROM mp_rooms r';
+}
 export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Date.now}){
   const db=env.DB,path=url.pathname;
   if(request.method==='GET'&&path==='/api/multiplayer/status'){
     const code=cleanCode(url.searchParams.get('code'));
     if(!validCode(code)||!player)return fail('Room not found.',404);
-    const room=await db.prepare((db.supportsWatching?rosterSQL.replace('SELECT r.*,',
-      "SELECT r.*, (SELECT until_ms FROM admin_watch WHERE room='multiplayer:'||r.code||':'||r.expires_at) AS watch_until,"):rosterSQL)+` WHERE r.code=? AND r.expires_at>?
-      AND EXISTS(SELECT 1 FROM mp_members WHERE code=r.code AND player=?)`).bind(code,now(),player).first();
-    if(!room||room.expires_at<=now())return fail('Room not found or expired. Join again.',404);
-    return json(await snapshot(db,room,player,now()));
+    const sql=db.supportsWatching?rosterSQL.replace('SELECT r.*,',
+      "SELECT r.*, (SELECT until_ms FROM admin_watch WHERE room='multiplayer:'||r.code||':'||r.expires_at) AS watch_until,"):rosterSQL;
+    const read=()=>env.PLATFORM==='vercel'?roomRead(db,sql,code):db.prepare(sql+' WHERE r.code=?').bind(code).first();
+    const known=url.searchParams.get('wait');
+    let room=await read();
+    for(let pass=0;pass<2;pass++){
+      // The batch is internal. Check membership in the very same snapshot,
+      // including after every change and before returning a personalized view.
+      if(!room||room.expires_at<=now()||!JSON.parse(room.roster).some(m=>m[1]===player))
+        return fail('Room not found or expired. Join again.',404);
+      const view=await snapshot(db,room,player,now());
+      if(pass||env.PLATFORM!=='vercel'||!known||known!==waitKey(view))return json(view);
+      const voteEnd=view.phase==='finished'?room.expires_at-5000-7*SLOT_MS:Infinity;
+      const until=Math.min(now()+7200,room.expires_at,view.deadline??Infinity,voteEnd);
+      const probe=probeSQL(db,view.phase);
+      for(let i=0;i<10&&!request.signal.aborted&&now()<until;i++){
+        const interval=view.phase==='finished'&&!view.rematch.ready.length?1500:740;
+        const changed=await nextCheck(db,code,probe,Math.min(interval,until-now()));
+        if(!changed||changed.starts_at!==room.starts_at||changed.expires_at!==room.expires_at||
+           changed.n!==undefined&&changed.n!==view.players.length||
+           changed.votes!==undefined&&changed.votes!==JSON.stringify(JSON.parse(room.puzzle).mpVotes||[])||
+           changed.watch_until!==undefined&&changed.watch_until!==room.watch_until)break;
+        if(i===9||now()>=until){
+          if(now()>=voteEnd||now()>=room.expires_at||view.deadline&&now()>=view.deadline)break;
+          return json({unchanged:true,serverNow:now(),watchUntil:room.watch_until});
+        }
+      }
+      if(request.signal.aborted)return new Response(null,{status:204});
+      room=await read();
+    }
   }
   if(request.method!=='POST')return fail('Unknown endpoint.',404);
   if(request.headers.get('Origin')&&request.headers.get('Origin')!==url.origin)return fail('Cross-origin requests are not accepted.',403);
@@ -159,6 +219,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
       await db.prepare('INSERT OR IGNORE INTO mp_members(code,player,name,joined_at) SELECT code,?,?,? FROM mp_rooms WHERE code=? AND starts_at IS NULL AND expires_at>? AND (SELECT COUNT(*) FROM mp_members WHERE code=?)<?').bind(id,name,now(),code,now(),code,MAX_PLAYERS).run();
       if(!await getMember(db,code,id))return fail('Room is full or the game has already started.',409);
     }
+    wake(db,code);
     return json(await snapshot(db,await readSnapshot(db,code),id,now()),200,cookie(id,url));
   }
   if(!player||!await getMember(db,code,player))return fail('Join the room first.',403);
@@ -167,6 +228,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
     if(room.host!==player)return fail('Only the host can start.',403);
     const start=now()+5000;
     await db.prepare('UPDATE mp_rooms SET starts_at=? WHERE code=? AND host=? AND starts_at IS NULL AND expires_at>? AND (SELECT COUNT(*) FROM mp_members WHERE code=?)>=2').bind(start,code,player,start+7*SLOT_MS,code).run();
+    wake(db,code);
     const fresh=await readSnapshot(db,code);
     if(fresh.starts_at===null)return fail('At least two players are needed, or the room is expiring.',409);
     return json(await snapshot(db,fresh,player,now()));
@@ -191,6 +253,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
       db.prepare('INSERT OR IGNORE INTO mp_answers(code,player,round,answer,tier,score) SELECT code,?,?,?,?,? FROM mp_rooms WHERE code=? AND starts_at=?').bind(player,stage.round,match.answer,match.tier,TIERS[match.tier].score,code,room.starts_at),
       db.prepare('UPDATE mp_rooms SET starts_at=starts_at-? WHERE code=? AND starts_at=? AND (SELECT COUNT(*) FROM mp_answers WHERE code=? AND round=?)=(SELECT COUNT(*) FROM mp_members WHERE code=?)').bind(remaining,code,room.starts_at,code,stage.round,code)
     ]);
+    wake(db,code);
     const fresh=await readSnapshot(db,code);
     if(!insert.meta.changes){
       const duplicate=await db.prepare('SELECT 1 AS submitted FROM mp_answers WHERE code=? AND player=? AND round=?').bind(code,player,stage.round).first();

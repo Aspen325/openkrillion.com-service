@@ -1,16 +1,21 @@
 import {bannerConfig} from '../public/site-banner.mjs';
 
-let schema;
-async function init(db) {
-  schema ??= db.prepare('CREATE TABLE IF NOT EXISTS site_control (id INTEGER PRIMARY KEY, generation INTEGER NOT NULL)').run()
-    .catch(error => {schema = undefined; throw error;});
-  await schema;
+const schemas=new WeakMap();
+export async function init(db) {
+  if(!schemas.has(db)) schemas.set(db,Promise.resolve().then(()=>db.prepare('CREATE TABLE IF NOT EXISTS site_control (id INTEGER PRIMARY KEY, generation INTEGER NOT NULL)').run())
+    .catch(error => {schemas.delete(db); throw error;}));
+  await schemas.get(db);
 }
 
-export async function readControl(db) {
+// Send the full banner only on first contact or a configuration change.
+const tag=Array.from(JSON.stringify(bannerConfig)).reduce((h,c)=>Math.imul(h^c.codePointAt(0),16777619),2166136261)>>>0;
+export function controlPayload(row,known){
+  return {generation:row?.generation??0,tag,banner:known===String(tag)?undefined:bannerConfig};
+}
+export async function readControl(db,known) {
   await init(db);
   const row = await db.prepare('SELECT generation FROM site_control WHERE id=1').first();
-  return Response.json({generation:row?.generation ?? 0, banner:bannerConfig},
+  return Response.json(controlPayload(row,known),
     {headers:{'Cache-Control':'no-store'}});
 }
 

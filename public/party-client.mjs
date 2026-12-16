@@ -50,8 +50,16 @@ function playEffect(event){
  if(event.type==='pass'&&!matchMedia('(prefers-reduced-motion: reduce)').matches){const trail=document.createElement('span');trail.className='party-pass-trail';trail.style.left=origin.style.left;trail.style.top=origin.style.top;layer.append(trail);requestAnimationFrame(()=>{trail.style.left=fish.style.left;trail.style.top=fish.style.top;trail.style.opacity='0'});setTimeout(()=>trail.remove(),600)}
 }
 async function api(action,data,signal,since){
- const res=await fetch('/api/party/'+action+(data===undefined&&!['rooms','rating'].includes(action)?'?code='+encodeURIComponent(room.code)+(since==null?'':'&since='+since):''),{cache:'no-store',signal:signal||AbortSignal.timeout(15000),...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
- const body=await res.json();if(!res.ok){const e=new Error(body.error||'Connection lost.');e.status=res.status;throw e}return body;
+ const base=action==='status'&&room?room:null;
+ const delta=base&&!urgent&&!failures?'&base='+base.version+':'+base.seat:'';
+ const res=await fetch('/api/party/'+action+(data===undefined&&!['rooms','rating'].includes(action)?'?code='+encodeURIComponent(room.code)+delta+(since==null?'':'&since='+since):''),{cache:'no-store',signal:signal||AbortSignal.timeout(15000),...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
+ const body=await res.json();if(!res.ok){const e=new Error(body.error||'Connection lost.');e.status=res.status;throw e}
+ if(body.unchanged&&base){
+  const elapsed=Math.max(0,body.serverNow-base.serverNow);
+  const tension=base.phase==='playing'?Math.min(1,base.tension+elapsed/base.rules.maxFuse):base.tension;
+  return {...base,tension,serverNow:body.serverNow,watchUntil:body.watchUntil};
+ }
+ return body;
 }
 const ownTurn=()=>room?.phase==='playing'&&room.turn===room.seat;
 installPartyOcean($('party-ocean'));
@@ -204,12 +212,21 @@ async function enter(action){
 }
 $('create').onclick=()=>enter('create');$('join').onclick=()=>enter('join');$('quick').onclick=()=>enter('quick');$('rated').onclick=()=>enter('rated');
 const queueParams=new URLSearchParams(location.search);if(queueParams.get('queue')==='rated'&&$('name').value.trim()){const size=queueParams.get('size');if(['2','3','6','10'].includes(size))$('quick-size').value=size;setTimeout(()=>enter('rated'),0)}
-async function showRating(){try{const r=await api('rating');$('rating').textContent='Rating '+r.rating+' · '+r.games+' matches · '+r.wins+' wins'}catch{$('rating').textContent='Rating unavailable'}}void showRating();
-let listing=false;
+async function showRating(stats){try{const r=stats??await api('rating');$('rating').textContent='Rating '+r.rating+' · '+r.games+' matches · '+r.wins+' wins'}catch{$('rating').textContent='Rating unavailable'}}
+let listing=false,initial=true;
 async function refreshRooms(){
- if(room||busy||document.hidden||listing)return;
+ if(room||busy&&!initial||document.hidden||listing)return;
  listing=true;
- try{const {rooms}=await api('rooms');if(room)return;
+ try{
+  let rooms;
+  if(initial){
+   initial=false;
+   const response=await fetch('/api/party/rooms?rating=1',{cache:'no-store',signal:AbortSignal.timeout(10000)}).then(r=>r.ok?r.json():null).catch(()=>null);
+   void showRating(response?.stats);
+   rooms=response?.rooms;
+  }
+  rooms??=(await api('rooms')).rooms;
+  if(room)return;
   const box=$('public-rooms');box.replaceChildren();
   $('directory-count').textContent=rooms.length?'· '+rooms.length:'';if(!rooms.length){box.textContent='No open rooms. Host one or try Quick Play.';return}
   for(const r of rooms){

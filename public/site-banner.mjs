@@ -39,17 +39,40 @@ new ResizeObserver(() => {
   document.body.style.setProperty('--site-banner-height', banner.offsetHeight + 'px');
 }).observe(banner);
 
-let last, pending = false;
+let last, tag='', pending = false;
+async function read(){
+  const combined=await window.okControlPulse?.(tag);
+  if(combined?.generation!=null)return combined;
+  const res=await fetch('/api/metrics?control=1&tag='+encodeURIComponent(tag),{
+    cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer',
+    signal:AbortSignal.timeout(8000)
+  });
+  if(res.ok)return res.json();
+}
+// Share only public control data. An opted-out tab never sends presence.
+// Always get a fresh baseline so a reload cannot replay a previous command.
+async function shared(){
+  if(last===undefined||!globalThis.navigator?.locks)return read();
+  return navigator.locks.request('ok:controls',async()=>{
+    let recent;
+    try{recent=JSON.parse(localStorage.getItem('ok:controls'))}catch{}
+    const age=Date.now()-recent?.time;
+    if(age>=0&&age<14000&&recent.data?.tag===tag&&recent.data.generation>=last)return recent.data;
+    const time=Date.now();
+    const data=await read();
+    if(Number.isSafeInteger(data?.tag)){
+      // Persist only generation and configuration fingerprint.
+      const {generation,tag}=data;
+      try{localStorage.setItem('ok:controls',JSON.stringify({time,data:{generation,tag}}))}catch{}
+    }
+    return data;
+  });
+}
 async function poll() {
   if (document.hidden || pending) return;
   pending = true;
   try {
-    const res = await fetch('/api/metrics?control=1', {
-      cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer',
-      signal:AbortSignal.timeout(8000)
-    });
-    if (!res.ok) return;
-    const {generation, banner: next} = await res.json();
+    const {generation, banner: next,tag: version} = await shared()??{};
     if (!Number.isSafeInteger(generation) || generation < 0) return;
     // The first successful response establishes a baseline for this page.
     if (last !== undefined && generation > last) {
@@ -62,13 +85,15 @@ async function poll() {
     if (Array.isArray(next?.messages) && next.messages.length &&
         next.messages.every(m => typeof m === 'string') &&
         (next.pinnedMessage === null || typeof next.pinnedMessage === 'string')) {
+      if(Number.isSafeInteger(version))tag=version;
       config = next;
       refresh();
     }
   } catch { /* Retain the last working banner when offline. */ }
   finally { pending = false; }
 }
-poll();
+// Defer until the page module registers its optional presence callback.
+Promise.resolve().then(poll);
 setInterval(poll, 15000);
 document.addEventListener('visibilitychange', poll);
 window.addEventListener('pageshow', e => { if (e.persisted) poll(); });

@@ -4,6 +4,7 @@ import {watchMultiplayer,clock, MAX_PLAYERS} from './multiplayer.mjs';
 import {ensurePresence} from './metrics.mjs';
 import {createHash,createHmac,timingSafeEqual} from 'node:crypto';
 
+const lastWatchSweep=new WeakMap();
 export async function roomAdmin(req,env,key,worker){
  const reply=(status,data)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
  const supplied=Buffer.from(req.headers.get('authorization')||'');
@@ -36,10 +37,11 @@ export async function roomAdmin(req,env,key,worker){
      }
    }else if(mode==='multiplayer')game=await watchMultiplayer(db,code,expires,now);
    if(!game)return reply(409,{error:'Game ended or unavailable.'});
-   await db.batch([
-     db.prepare('DELETE FROM admin_watch WHERE until_ms<?').bind(now),
-     db.prepare('INSERT OR REPLACE INTO admin_watch(room,until_ms) VALUES(?,?)').bind(room,now+12000)
-   ]);
+   const lease=db.prepare('INSERT OR REPLACE INTO admin_watch(room,until_ms) VALUES(?,?)').bind(room,now+12000);
+   if(now-(lastWatchSweep.get(db)??0)>30000){
+     await db.batch([db.prepare('DELETE FROM admin_watch WHERE until_ms<?').bind(now),lease]);
+     lastWatchSweep.set(db,now);
+   }else await lease.run();
    return reply(200,game);
  }
  await ensurePresence(db);

@@ -109,3 +109,62 @@ test('12 waiting players share version checks, receive personalized chat, and re
  await sleep(510);
  assert.equal(counts.reads,reads);
 });
+
+test('combined pulse keeps generation, omits known config and expires abandoned presence',async t=>{
+ const {env:{DB},sql}=fixture(t);
+ const send=tag=>metrics(new Request('https://test.invalid/api/metrics?withControl=1&tag='+tag,{
+   method:'POST',headers:{'sec-fetch-site':'same-origin','content-type':'application/json'},
+   body:JSON.stringify({visitor:'a'.repeat(32),mode:'Daily',room:''})
+ }),DB,'key');
+ const first=await (await send('')).json();
+ assert.ok(first.banner.messages.length);
+ sql.exec('INSERT INTO site_control VALUES(1,123)');
+ const changed=await (await send(first.tag)).json();
+ assert.deepEqual(changed,{generation:123,tag:first.tag});
+ sql.exec('UPDATE live_play SET seen=unixepoch()-51');
+ const req=new Request('https://test.invalid/api/metrics?live=1&directory=1&responses=1',{headers:{authorization:'Bearer key'}});
+ const result=await (await metrics(req,DB,'key')).json();
+ assert.deepEqual(result.activity,[]);
+ assert.deepEqual(result.responses,[]);
+});
+
+test('batched simultaneous statuses isolate players and recheck remote lobby changes',async t=>{
+ const {env,sql,counts}=fixture(t);
+ const code='ABCDEFGH',id=crypto.randomUUID(),other=crypto.randomUUID();
+ sql.prepare('INSERT INTO mp_rooms VALUES(?,?,?,?,?,NULL)').run(code,id,'{"prompts":[]}',Date.now(),Date.now()+7200000);
+ const join=sql.prepare('INSERT INTO mp_members VALUES(?,?,?,?)');
+ join.run(code,id,'Host',0);
+ const read=(player,wait='')=>worker.fetch(new Request('https://example.org/api/multiplayer/status?code='+code+'&wait='+wait,{headers:{cookie:'ok_player='+player}}),env,{});
+ const views=await Promise.all([read(id),read(other),read(id)]);
+ assert.equal(counts.reads,1);
+ assert.equal(views[1].status,404);
+ assert.equal((await views[0].json()).host,true);
+ const pending=read(id,'l1');
+ await sleep(25);
+ join.run(code,other,'Guest',1);
+ const next=await (await pending).json();
+ assert.equal(next.players.length,2);
+ assert.deepEqual(next.players.map(p=>p.me),[true,false]);
+ assert.ok(!JSON.stringify(next).includes(other));
+ const dropped=new AbortController();
+ const aborted=worker.fetch(new Request('https://example.org/api/multiplayer/status?code='+code+'&wait=l2',{headers:{cookie:'ok_player='+id},signal:dropped.signal}),env,{});
+ dropped.abort();
+ assert.equal((await aborted).status,204);
+});
+
+test('party delta requires the matching seat and never delays a new spectator signal',async t=>{
+ const {env,sql}=fixture(t);env.DB.supportsWatching=true;
+ const code='ABCDEFGH',id=crypto.randomUUID(),expiry=Date.now()+7200000;
+ const state={code,host:id,phase:'lobby',players:[{id,name:'Host',seen:Date.now()}],puzzle:{prompts:[]}};
+ sql.prepare('INSERT INTO party_rooms VALUES(?,?,?,?)').run(code,2,JSON.stringify(state),expiry);
+ const get=(player,suffix)=>worker.fetch(new Request('https://example.org/api/party/status?code='+code+suffix,{headers:{cookie:'ok_player='+player}}),env,{});
+ assert.equal((await get(crypto.randomUUID(),'&base=2:0')).status,403);
+ assert.equal((await (await get(id,'&base=2:1')).json()).seat,0);
+ const pending=get(id,'&base=2:0&since=2');
+ await sleep(30);
+ sql.prepare('INSERT INTO admin_watch VALUES(?,?)').run('party:'+code+':'+expiry,Date.now()+12000);
+ const delta=await (await pending).json();
+ assert.equal(delta.unchanged,true);
+ assert.ok(delta.watchUntil>Date.now());
+ assert.ok(!('players' in delta||'deadline' in delta));
+});

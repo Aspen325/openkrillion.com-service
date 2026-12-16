@@ -97,7 +97,7 @@ function promptDTO(puzzle) {
   return { date: puzzle.date, verifiedDaily:!!puzzle.verifiedDaily, dayNumber: puzzle.dayNumber, sample: !!puzzle.sample, source: puzzle.source, originalDate:puzzle.originalDate||null, resetsAt: resetAt(puzzle.remoteArchive&&puzzle.date===puzzle.originalDate?etDate():puzzle.date), prompts: puzzle.prompts.map(({ id, text }) => ({ id, text })) };
 }
 async function state(env, run) {
-  const results = (await env.DB.prepare('SELECT round,raw_answer AS rawAnswer,answer,tier,score FROM answers WHERE run_id=? ORDER BY round').bind(run.id).all()).results;
+  const results = run.saved ? JSON.parse(run.saved) : (await env.DB.prepare('SELECT round,raw_answer AS rawAnswer,answer,tier,score FROM answers WHERE run_id=? ORDER BY round').bind(run.id).all()).results;
   const puzzle = await puzzleFor(env, run.date);
   let leaderboard = null;
   if (run.completed && run.next_round===7 && results.length===7 && results.every((a,i)=>a.round===i)) {
@@ -108,6 +108,13 @@ async function state(env, run) {
     } catch { console.warn('Leaderboard status unavailable.'); }
   }
   return { ...promptDTO(puzzle), leaderboard, runId: run.id, mode: run.mode, round: run.next_round, roundStart: run.round_start, pausedAt: run.paused_at || null, serverNow: Date.now(), completed: !!run.completed, results, score: results.reduce((s, r) => s + r.score, 0) };
+}
+// Reconcile after a write in one consistent owner-scoped statement.
+async function savedRun(env,id,player){
+  return env.DB.prepare(`SELECT r.*,(SELECT json_group_array(json_object(
+    'round',round,'rawAnswer',raw_answer,'answer',answer,'tier',tier,'score',score))
+    FROM (SELECT * FROM answers WHERE run_id=r.id ORDER BY round)) AS saved
+    FROM runs r WHERE id=? AND player=?`).bind(id,player).first();
 }
 async function ownRun(env, id, player) {
   if (!/^[a-f0-9-]{36}$/.test(id || '')) return null;
@@ -212,8 +219,9 @@ async function api(request, env, url) {
       if(runDate.startsWith('live:')&&!await livePuzzle(env,date))return fail('Today’s Daily Dive is pending. Historical practice is available.',409);
       const puzzle=await puzzleFor(env,runDate);if(!runDate.startsWith('archive:')&&!runDate.startsWith('live:'))await saveSample(env,puzzle);
       const rid=crypto.randomUUID();
-      await env.DB.prepare('INSERT OR IGNORE INTO runs(id,player,date,mode,round_start,created_at) VALUES(?,?,?,?,?,?)').bind(rid,id,runDate,mode,Date.now()+PREVIEW_MS,Date.now()).run();
-      run=mode==='daily'?await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id,key).first():await ownRun(env,rid,id);
+      run=await env.DB.prepare('INSERT OR IGNORE INTO runs(id,player,date,mode,round_start,created_at) VALUES(?,?,?,?,?,?) RETURNING *').bind(rid,id,runDate,mode,Date.now()+PREVIEW_MS,Date.now()).first();
+      if(run)run.saved='[]';
+      else run=mode==='daily'?await env.DB.prepare("SELECT * FROM runs WHERE player=? AND date=? AND mode='daily'").bind(id,key).first():await ownRun(env,rid,id);
     }
     return json({...await state(env,run),dailyCompleted:!!daily?.completed,dailyRunId:daily?.completed?daily.id:null},200,{'Set-Cookie':`ok_player=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${url.protocol==='https:'?'; Secure':''}`});
   }
@@ -225,14 +233,16 @@ async function api(request, env, url) {
     } else if (data.paused === false && run.paused_at) {
       await env.DB.prepare('UPDATE runs SET round_start=round_start+?-paused_at,paused_at=NULL WHERE id=? AND paused_at IS NOT NULL').bind(Date.now(),run.id).run();
     }
-    return json(await state(env,await ownRun(env,run.id,player)));
+    return json(await state(env,await savedRun(env,run.id,player)));
   }
   if (path === '/api/next') {
     const run = await ownRun(env, data.runId, player);
     if (!run) return fail('Dive not found.',404);
     if (run.paused_at) return fail('Close the menu to resume your dive.',409);
-    if (!run.completed && run.round_start === null) await env.DB.prepare('UPDATE runs SET round_start=? WHERE id=? AND round_start IS NULL AND completed=0').bind(Date.now()+PREVIEW_MS,run.id).run();
-    return json(await state(env, await ownRun(env,run.id,player)));
+    if (run.completed || run.round_start !== null) return json(await state(env,run));
+    const updated=await env.DB.prepare('UPDATE runs SET round_start=? WHERE id=? AND player=? AND round_start IS NULL AND completed=0 AND paused_at IS NULL RETURNING *')
+      .bind(Date.now()+PREVIEW_MS,run.id,player).first();
+    return json(await state(env,updated??await ownRun(env,run.id,player)));
   }
   if (path === '/api/answer') {
     const run = await ownRun(env,data.runId,player);
@@ -255,7 +265,7 @@ async function api(request, env, url) {
       env.DB.prepare('INSERT OR IGNORE INTO answers(run_id,round,raw_answer,answer,tier,score,created_at) SELECT id,?,?,?,?,?,? FROM runs WHERE id=? AND next_round=? AND round_start IS NOT NULL AND completed=0').bind(result.round,result.rawAnswer,result.answer,result.tier,result.score,now,run.id,result.round),
       env.DB.prepare('UPDATE runs SET next_round=?,round_start=NULL,completed=? WHERE id=? AND next_round=? AND EXISTS(SELECT 1 FROM answers WHERE run_id=? AND round=?)').bind(result.round+1,result.round===6?1:0,run.id,result.round,run.id,result.round),
     ]);
-    const fresh = await state(env, await ownRun(env,run.id,player));
+    const fresh = await state(env, await savedRun(env,run.id,player));
     const accepted = fresh.results.find(r => r.round === result.round);
     return json({ result: { ...result, ...accepted }, state: fresh });
   }
