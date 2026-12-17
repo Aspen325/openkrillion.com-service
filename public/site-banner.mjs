@@ -1,4 +1,5 @@
 const messages = [
+  'autocorrect has been improved (you’re welcome Bennett)',
   'The cake was a lie',
   'It’s snowing',
   'coopbears is one in a krillion ❤️',
