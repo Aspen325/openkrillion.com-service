@@ -54,3 +54,50 @@ test('ambiguous and risky alias guesses only prompt a retry', async () => {
   }
   assert.equal((await checkAnswer(null,sample,0,'sea donkye')).match.correction,true);
 });
+
+test('category shorthands and spelling suggestions behave identically in sample and SQL games', async () => {
+ const sample = {prompts:[{text:'Name a type of cake',answers:[
+   {answer:'Wedding cake',tier:'rare'},
+   {answer:'Chocolate cake',tier:'plankton'},
+   {answer:'Red velvet cake',tier:'schooler'},
+ ]},{text:'Name something at a wedding',answers:[{answer:'Wedding cake',tier:'rare'}]},
+ {text:'Name a flavor of ice cream',answers:[{answer:'Mint chocolate chip ice cream',tier:'deepcut'}]}]};
+ const sql = new DatabaseSync(':memory:');
+ sql.exec(readFileSync(new URL('../migrations/0004_archive.sql',import.meta.url),'utf8'));
+ const insert = sql.prepare('INSERT INTO archive_answers VALUES(?,?,?,?,?,?)');
+ for(const [round,prompt] of sample.prompts.entries())for(const a of prompt.answers)insert.run('short',round,normalize(a.answer),a.answer,a.tier,60);
+ const db={prepare(query){return {bind(...args){return {async first(){return sql.prepare(query).get(...args)||null;},async all(){return {results:sql.prepare(query).all(...args)};}};}};}};
+ try {
+   const archive={archiveId:'short',prompts:sample.prompts.map(({text})=>({text}))};
+   for(const [round,raw,expected,tier,correction] of [
+     [0,'wedding','Wedding cake','rare',false],
+     [0,'Wedding cake','Wedding cake','rare',false],
+     [0,'the wedding','Wedding cake','rare',false],
+     [0,'weding','Wedding cake','rare',true],
+     [0,'chocolate','Chocolate cake','plankton',false],
+     [0,'chocolote','Chocolate cake','plankton',true],
+     [0,'chocolote cake','Chocolate cake','plankton',true],
+     [0,'red velvet','Red velvet cake','schooler',false],
+     [2,'mint chocolate chip','Mint chocolate chip ice cream','deepcut',false],
+   ]) {
+     const expectedResult={answer:expected,tier,correction};
+     assert.deepEqual(await resolveAnswer(null,sample,round,raw),expectedResult,raw);
+     const indexed = await resolveAnswer(db,archive,round,raw);
+     assert.deepEqual(indexed && {answer:indexed.answer,tier:indexed.tier,correction:indexed.correction},expectedResult,raw);
+   }
+   for(const [round,raw] of [[0,'red'],[0,'cake'],[0,'velvet'],[0,'wedding!!???'],[1,'wedding'],[2,'mint']]){
+     assert.equal(await resolveAnswer(null,sample,round,raw),null,raw);
+     assert.equal(await resolveAnswer(db,archive,round,raw),null,raw);
+   }
+ } finally {sql.close()}
+});
+
+test('exact answers outrank inferred category completions, ambiguous ones are never guessed',async()=>{
+ const sample={prompts:[{text:'Name a type of cake',answers:[
+  {answer:'Wedding cake',tier:'rare'},{answer:'Wedding cakes',tier:'schooler'},
+ ]}]};
+ assert.equal((await checkAnswer(null,sample,0,'wedding')).match,null);
+ assert.equal((await checkAnswer(null,sample,0,'wedding')).hint.checkSpelling,true);
+ sample.prompts[0].answers.push({answer:'Wedding',tier:'plankton'});
+ assert.equal((await resolveAnswer(null,sample,0,'wedding')).answer,'Wedding');
+});

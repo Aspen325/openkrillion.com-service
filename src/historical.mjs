@@ -1,4 +1,4 @@
-import { promptAliases } from './answer-aliases.mjs';
+import { promptAliases, promptCategorySuffixes } from './answer-aliases.mjs';
 import { ARCHIVE_REVISION,ARCHIVE_INDEX } from './historical-index.mjs';
 import { FIRST_META,FIRST_ANSWERS } from './historical-first.mjs';
 import { normalize,TIERS,matchAnswer } from '../public/rules.mjs';
@@ -76,7 +76,7 @@ export async function historicalMatch(puzzle,round,input,onNearMiss){
  let seen=0;
  const text=await answerText(puzzle,round);
  function* answers(){for(const a of parseArchive(text)){seen++;yield a;}}
- const match=matchAnswer(input,answers(),undefined,{scoped:promptAliases(puzzle.prompts[round].text,input),onNearMiss});
+ const match=matchAnswer(input,answers(),undefined,{scoped:promptAliases(puzzle.prompts[round].text,input),categorySuffixes:promptCategorySuffixes(puzzle.prompts[round].text),onNearMiss});
  if(seen!==puzzle.prompts[round].answerCount)throw Error('Incomplete archive answer file');
  return match;
 }

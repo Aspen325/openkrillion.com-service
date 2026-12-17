@@ -54,3 +54,25 @@ export function promptAliases(prompt, raw) {
   if (element && !result.has(element)) result.set(element, [symbol]);
   return result;
 }
+
+// Only generic nouns explicitly requested by the prompt may be omitted.
+// Keep this allowlist small: a missing identifying word (e.g. "red" versus
+// "red velvet") is not a complete answer.
+const categoryNouns = [
+  'cake','pie','cookie','bread','soup','salad','sandwich','pizza','cheese',
+  'ice cream','pasta','sauce','juice','tea','coffee','cereal','soda'
+];
+export function promptCategorySuffixes(prompt) {
+  const question = String(prompt ?? '').trim();
+  for (const noun of categoryNouns) {
+    // Require the category to finish the question, not merely appear in it.
+    const pattern = new RegExp('\\b(?:types?|kinds?|variet(?:y|ies)|styles?|flavou?rs?)\\s+of\\s+(?:an?\\s+)?' +
+      noun + '(?:s|es)?\\s*[?.!]*$|\\b(?:name|list|give)(?:\\s+me)?\\s+(?:an?|one)\\s+' +
+      noun + '(?:s|es)?\\s*[?.!]*$', 'i');
+    if (pattern.test(question)) {
+      const plural = noun === 'sandwich' ? noun + 'es' : noun + 's';
+      return [noun, plural];
+    }
+  }
+  return [];
+}

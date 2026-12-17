@@ -275,3 +275,9 @@ body[data-phase='intro'] #unlock-banner,body[data-phase='intro'] #unlock-banner 
 
 /* Only the heading receives input; put it above decorative mascot and intro layers. */
 body[data-phase="intro"] #hero{z-index:11;pointer-events:none}body[data-phase="intro"] #unlock-banner{position:relative;pointer-events:auto;touch-action:none}body[data-phase="intro"] #unlock-banner .hero-word{pointer-events:auto}body[data-phase="intro"] #unlock-banner:active .hero-word{filter:brightness(1.22)}
+
+/* Simultaneous multiplayer is a real secondary action, not a tiny text link. */
+.home-mp{display:flex;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;margin:3px 0 0;border:1px solid #68bdcf;background:#142c42;color:#dffaff;font-size:clamp(18px,4.5vw,22px);letter-spacing:.06em;line-height:1.15;box-shadow:inset 0 0 0 2px #081828,0 3px 0 #0a1826;text-align:center;text-decoration:none;transition:background .15s,border-color .15s}
+.home-mp:hover,.home-mp:focus-visible{background:#204962;border-color:#a6efff;color:#fff}
+.home-mp:active{transform:translateY(2px);box-shadow:inset 0 0 0 2px #081828}
+@media(max-width:520px){.home-mp{font-size:19px;letter-spacing:.025em;padding:6px 8px}}

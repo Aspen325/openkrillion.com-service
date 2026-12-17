@@ -177,7 +177,13 @@ function spellingCost(input, name, indirect = false) {
     if (/\d/.test(a+b) || Math.min(a.length,b.length) < 4) return Infinity;
     const limit = Math.min(budget(a), budget(b));
     if (Math.abs(a.length-b.length) * 2 > limit) return Infinity;
-    const cost = distance(a,b,limit,true);
+    let cost = distance(a,b,limit,true);
+    // A single interior misspelling in a long word (e.g. chocolote)
+    // can be an unambiguous suggestion even when the keys aren't adjacent.
+    // Preserve both ends of the word, and the existing confirmation/tie rules.
+    if (cost > limit && a.length >= 7 && a.length === b.length && limit >= 3
+        && a.slice(0,2) === b.slice(0,2) && a.slice(-2) === b.slice(-2)
+        && distance(a,b,1) === 1) cost = 3;
     if (cost > limit) {
       // Keep uncertain substitutions and partial spellings editable. Require
       // the same opening and enough evidence in the word itself.
@@ -204,13 +210,29 @@ function typoAliasKeys(tokens, scoped, equivalents) {
   return [...keys];
 }
 
-export function createMatcher(input, activitiesForInput = activityKeys(input), { scoped, onNearMiss } = {}) {
+export function createMatcher(input, activitiesForInput = activityKeys(input), { scoped, categorySuffixes = [], onNearMiss } = {}) {
   const key = normalize(input);
   const equivalents = new Set(answerKeys(input));
   const tokens = words(input), stem = normalize(stripArticle(input));
   // Normalization discards symbols. Don't turn a noisy input into a near miss.
   const noisy = /[^\p{L}\p{M}\d\s.'’&-]{2,}/u.test(input);
   const allowance = noisy || [...equivalents].some(form => aliases.has(form)) ? 0 : typoAllowance(stem);
+  const suffixes = categorySuffixes.map(words).filter(parts => parts.length);
+  const canComplete = !noisy && stem.length >= 3 && !/\d/.test(stem);
+  // Exact completion keys let SQL archives use their normal indexed lookup.
+  const completionKeys = canComplete ? [...new Set(suffixes.flatMap(parts => {
+    if (parts.every((part,i) => tokens[tokens.length-parts.length+i] === part)) return [];
+    const expanded = stem + parts.join('');
+    return [expanded, 'the' + expanded];
+  }))] : [];
+  const completionLength = canComplete ? Math.max(0, ...suffixes.map(parts => parts.join('').length)) : 0;
+  function categoryNames(name) {
+    if (!canComplete || !suffixes.length) return [];
+    const parts = words(name);
+    return suffixes.filter(suffix => parts.length > suffix.length
+      && suffix.every((part,i) => parts[parts.length-suffix.length+i] === part))
+      .map(suffix => parts.slice(0,-suffix.length).join(' '));
+  }
   let bestRank = Infinity, bestDistance = Infinity, nearMiss = false;
   const best = new Map();
   // Streaming keeps historical lists with hundreds of thousands of entries bounded.
@@ -219,12 +241,16 @@ export function createMatcher(input, activitiesForInput = activityKeys(input), {
     const extra = scoped?.get(canonical);
     const alternate = extra ? [...(a.aliases || []), ...extra] : (a.aliases || []);
     const forms = new Set([canonical, ...alternate.map(normalize)]);
+    const abbreviated = categoryNames(a.answer);
     let rank = Infinity, d = Infinity;
     if (canonical === key) { rank = 0; d = 0; }
     else if ([...forms].some(form => equivalents.has(form) || form === key) || answerKeys(a.answer).some(form => equivalents.has(form))) { rank = 1; d = 0; }
+    // A complete qualifier plus the prompt's generic noun is an exact,
+    // context-specific answer, not an arbitrary substring completion.
+    else if (abbreviated.some(name => equivalents.has(normalize(name)))) { rank = 1.5; d = 0; }
     else if (activitiesForInput.size && [...forms].some(form => activitiesForInput.has(form))) { rank = 2; d = 0; }
     else if (bestRank >= 3 && allowance) {
-      const names = [a.answer, ...alternate];
+      const names = [a.answer, ...alternate, ...abbreviated];
       for (const form of aliases.get(canonical) || []) names.push(aliasNames.get(form));
       for (const name of names) {
         const form = name === a.answer ? canonical : normalize(name);
@@ -244,7 +270,7 @@ export function createMatcher(input, activitiesForInput = activityKeys(input), {
   // Group aliases by answer before checking ties. Duplicate aliases must never
   // hide an equally close, different answer farther down the list.
   return {
-    consider, allowance, length: stem.length,
+    consider, allowance, length: stem.length, completionKeys, completionLength,
     aliasKeys: () => typoAliasKeys(tokens, scoped, equivalents),
     hasExactOrActivity: () => bestRank <= 2,
     result() {

@@ -1,4 +1,4 @@
-import { promptAliases } from './answer-aliases.mjs';
+import { promptAliases, promptCategorySuffixes } from './answer-aliases.mjs';
 import { normalize,matchAnswer,answerKeys,activityKeys,createMatcher } from '../public/rules.mjs';
 import { historicalMatch,historicalReview } from './historical.mjs';
 
@@ -14,7 +14,7 @@ export async function checkAnswer(db,puzzle,round,raw){
 // Only metadata is stored in puzzle and room snapshots. Large answer lists stay in SQL.
 export async function resolveAnswer(db,puzzle,round,raw,onNearMiss){
   if(puzzle.remoteArchive)return historicalMatch(puzzle,round,raw,onNearMiss);
-  const options={scoped:promptAliases(puzzle.prompts[round].text,raw),onNearMiss};
+  const options={scoped:promptAliases(puzzle.prompts[round].text,raw),categorySuffixes:promptCategorySuffixes(puzzle.prompts[round].text),onNearMiss};
   if(!puzzle.archiveId)return matchAnswer(raw,puzzle.prompts[round].answers,undefined,options);
   const key=normalize(raw);
   if(!key||key.length>256)return null;
@@ -25,14 +25,14 @@ export async function resolveAnswer(db,puzzle,round,raw,onNearMiss){
   const matcher=createMatcher(raw,activities,options);
   const {length,allowance}=matcher;
   const aliasKeys=allowance||options.scoped ? matcher.aliasKeys() : [];
-  const keys=[...new Set([...answerKeys(raw),...activities,...aliasKeys])];
+  const keys=[...new Set([...answerKeys(raw),...activities,...aliasKeys,...matcher.completionKeys])];
   const indexed=(await db.prepare('SELECT answer,tier FROM archive_answers WHERE edition=? AND round=? AND answer_key IN ('+keys.map(()=>'?').join(',')+')').bind(puzzle.archiveId,round,...keys).all()).results;
   for(const row of indexed)matcher.consider(row);
   if(!allowance||matcher.hasExactOrActivity())return matcher.result();
   // Include an optional leading "The" and keep ties across page boundaries.
   let cursor='';
   for(;;){
-    const rows=(await db.prepare('SELECT answer_key,answer,tier FROM archive_answers WHERE edition=? AND round=? AND answer_key>? AND length(answer_key) BETWEEN ? AND ? ORDER BY answer_key LIMIT 1000').bind(puzzle.archiveId,round,cursor,length-allowance,length+allowance+3).all()).results;
+    const rows=(await db.prepare('SELECT answer_key,answer,tier FROM archive_answers WHERE edition=? AND round=? AND answer_key>? AND length(answer_key) BETWEEN ? AND ? ORDER BY answer_key LIMIT 1000').bind(puzzle.archiveId,round,cursor,length-allowance,length+allowance+3+matcher.completionLength).all()).results;
     for(const row of rows)matcher.consider(row);
     if(rows.length<1000)break;
     cursor=rows.at(-1).answer_key;
