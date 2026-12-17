@@ -1,10 +1,11 @@
 const messages = [
+  'The cake was a lie',
+  'It’s snowing',
   'coopbears is one in a krillion ❤️',
+  'how many people got in a crash today',
+  'if every bhs student gave me 18 cents, I could run this for free for a year',
   'finals suck, play krillion instead',
   'OpenKrillion is also available at openkrillion2.vercel.app (in case this one goes away)',
-  'if every bhs student gave me 18 cents, I could run this for free for a year',
-  'It’s snowing',
-  'The cake was a lie',
 ];
 const pinnedMessage = null;
 const interval = 10 * 60 * 1000;
