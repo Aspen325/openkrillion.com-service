@@ -63,6 +63,11 @@ async function feedback(db){
 export async function metrics(req, db, key) {
   const reply = (status, value=null) => Response.json(value,{status,headers:{'Cache-Control':'private, no-store'}});
   if(req.method==='GET'){
+    if(new URL(req.url).searchParams.get('online')==='1'){
+      await ensurePresence(db);
+      const {online}=await db.prepare('SELECT count(*) AS online FROM live_play WHERE seen>unixepoch()-50').first();
+      return reply(200,{online});
+    }
     const token = Buffer.from(req.headers.get('authorization')||'');
     const expected = Buffer.from('Bearer '+key);
     if(!key || token.length!==expected.length || !timingSafeEqual(token,expected)) return reply(401);

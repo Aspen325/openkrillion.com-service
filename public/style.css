@@ -281,3 +281,30 @@ body[data-phase="intro"] #hero{z-index:11;pointer-events:none}body[data-phase="i
 .home-mp:hover,.home-mp:focus-visible{background:#204962;border-color:#a6efff;color:#fff}
 .home-mp:active{transform:translateY(2px);box-shadow:inset 0 0 0 2px #081828}
 @media(max-width:520px){.home-mp{font-size:19px;letter-spacing:.025em;padding:6px 8px}}
+
+/* Keep the edition label in the controls, outside the floating title. */
+#home-tagline,#home-subline{display:none}
+#online-count{font:600 13px/1.2 system-ui,sans-serif;color:#c4fff1;white-space:nowrap}
+#online-count::before{content:"";display:inline-block;width:7px;height:7px;background:#67f6bc;border-radius:50%;margin-right:6px;vertical-align:2px;box-shadow:0 0 7px #67f6bc88}
+/* Reserve a strip for the logo even while the ocean camera is moving. */
+body[data-phase="intro"] #game:has(#unlock-banner) #hero{translate:0 clamp(84px,15dvh,190px)!important}
+body[data-phase="intro"] #unlock-banner .open-label{display:none}
+body[data-phase="intro"] #unlock-banner .hero-word{font-size:min(12vw,12dvh,124px)}
+body[data-phase="intro"] #game:has(#unlock-banner) .intro{max-height:calc(var(--vh) - clamp(84px,15dvh,190px) - min(12vw,12dvh,124px) - 132px);overflow-y:auto;scrollbar-width:thin}
+@media(max-width:1199px){
+ body[data-phase="intro"] #game:has(#unlock-banner) #hero{right:70px;left:14px}
+ body[data-phase="intro"] #unlock-banner .hero-word{font-size:min(calc((100vw - 100px)/5.5),11dvh,110px)}
+}
+@media(max-height:480px){
+ body[data-phase="intro"] #game:has(#unlock-banner) #hero{display:none}
+ body[data-phase="intro"] #game:has(#unlock-banner) .intro{right:66px;max-height:calc(var(--vh) - 200px)}
+}
+#intro .intro-links,#intro .how-to{background:#071b30ed;color:#c8e3f5;padding:5px 10px;border-radius:6px}
+#intro .intro-links :is(a,button),#intro .how-to summary{color:#c8e3f5}
+@media(max-width:699px){
+ body[data-phase="intro"] #game:has(#unlock-banner) .utility{top:18px;right:10px;flex-direction:row;gap:5px}
+ body[data-phase="intro"] #game:has(#unlock-banner) .utility .square{width:clamp(33px,11vw,42px);height:36px}
+ body[data-phase="intro"] #game:has(#unlock-banner) #hero{left:12px;right:12px}
+ body[data-phase="intro"] #unlock-banner .hero-word{font-size:min(14vw,10dvh,74px)}
+ #intro .intro-links{padding-inline:6px}
+}

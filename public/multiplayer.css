@@ -59,3 +59,21 @@
 .mp #mp-rematch[aria-pressed=true]{background:#10394e;color:#a3fff1}
 .mp #mp-rematch:disabled{opacity:.65;cursor:default}
 .mp #mp-votes{margin:6px auto 18px;max-width:400px;overflow-wrap:anywhere;line-height:1.2;color:#c4f5ff}
+
+#social-bar,#social header,#social-form,#social-list>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#social-bar h2{margin:0}
+#social-open,#mp-lobby #social-open,#social button{color:#b9f7ff;background:#123750;border:1px solid #468599;border-radius:8px;font:20px VT323,monospace;padding:6px 12px;min-height:38px;margin:0;width:auto;cursor:pointer}
+#mp-sidebar #social-open{width:100%;font-size:18px;margin-bottom:10px;padding:4px}
+#social{position:fixed;inset:0;margin:auto;width:min(365px,94vw);height:min(440px,85dvh,var(--vh,85dvh));padding:14px;background:#081e32;color:#daf5ff;border:1px solid #427691;border-radius:15px;font:15px/1.4 system-ui,sans-serif;box-shadow:0 12px 44px #0007}
+#social[open]{display:flex;flex-direction:column;gap:10px}
+#social::backdrop{background:#020b198f}
+#social #social-close{margin-left:auto;font:23px/1 system-ui;background:transparent;border:none}
+#social button[aria-pressed=true],#social-form button,#social button:hover,#social-open:hover{background:#80f3de;color:#092339}
+#social-log,#social-list{flex:1;min-height:0;overflow:auto;overflow-wrap:anywhere;overscroll-behavior:contain;color:#a1c0d2}
+#social-log p,#social-list>div{padding:8px 2px;margin:0;color:#e6f8ff;border-bottom:1px solid #17374f;line-height:1.4}
+#social-log strong{display:block;color:#80eddc;font-size:13px}
+#social-list button{color:#ffb5c1;background:#402436;border-color:#88455a}
+#social-error{color:#ffb5c1;font-size:13px}
+#social-error:empty{display:none}
+#social-input{flex:1;width:0;min-width:0;border:1px solid #46738c;border-radius:8px;color:white;background:#061727;padding:10px;font:16px system-ui}
+#social-form[hidden],#social-list[hidden],#social-log[hidden]{display:none}

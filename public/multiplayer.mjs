@@ -162,6 +162,10 @@ function show(next){
  $('start').hidden=!room.host||room.phase!=='lobby';$('start').disabled=room.players.length<2||busy;
  const active=room.phase!=='lobby';
  $('mp-lobby').hidden=active;$('game').hidden=!active;$('mp-sidebar').hidden=!active;
+ if(!previous||previous.phase==='lobby'&&active){
+   if(active)$('mp-sidebar').prepend($('social-open'));
+   if(!previous)syncSocial();
+ }
  updateBoard();
  if(active){
   if(room.phase==='countdown'){phase('preview');$('prompt-card').hidden=true;$('preview-label').hidden=false;setHud();}
@@ -177,7 +181,7 @@ function show(next){
     const first=view!=='answering';phase('answering');locked=locked||room.submitted;
     $('answer').disabled=locked||busy||!msLeft();$('submit-btn').disabled=locked||busy||!msLeft()||!$('answer').value.trim();
     if(locked)$('answer-status').textContent='Answer locked in · waiting for other divers';
-    if(first&&!locked)focusAnswer($('answer'));
+    if(first&&!locked&&!panel.open)focusAnswer($('answer'));
    }
    if(room.phase==='intermission')playReveal();
   }
@@ -303,3 +307,84 @@ if($('code').value){
    if(next&&!busy&&!room&&initial===epoch){show(next);beginPolling()}
   }).catch(()=>{});
 }
+
+const panel=$('social'),chatLog=$('social-log'),people=$('social-list'),composer=$('social-form');
+let socialTimer,reading=false,refreshAgain=false,seen=0,logKey='',peopleKey='';
+if(params.has('removed'))error('The host removed you from the room.');
+function socialTab(chat){
+ chatLog.hidden=composer.hidden=!chat;people.hidden=chat;
+ $('social-chat').setAttribute('aria-pressed',String(chat));
+ $('social-players').setAttribute('aria-pressed',String(!chat));
+ if(chat){chatLog.scrollTop=chatLog.scrollHeight;syncSocial()}
+}
+$('social-open').onclick=()=>{panel.showModal();socialTab(true)};
+$('social-close').onclick=()=>panel.close();
+$('social-chat').onclick=()=>socialTab(true);
+$('social-players').onclick=()=>socialTab(false);
+function renderSocial({players,messages}){
+ const latest=messages.at(-1)?.id||0;
+ if(panel.open&&!chatLog.hidden)seen=Math.max(latest,seen);
+ const unread=messages.filter(m=>!m.me&&m.id>seen).length;
+ $('social-open').textContent=unread?'Chat · '+unread:'Chat';
+ $('social-players').textContent='Players · '+players.length;
+ const key=JSON.stringify(messages);
+ if(key!==logKey){
+  logKey=key;
+  const bottom=chatLog.scrollHeight-chatLog.scrollTop-chatLog.clientHeight<32;
+  chatLog.replaceChildren(...messages.map(m=>{
+   const row=document.createElement('p'),label=document.createElement('strong');
+   label.textContent=(m.me?'You':m.name)+(m.host?' · Host':'');
+   row.append(label,document.createTextNode(m.message));return row;
+  }));
+  if(!messages.length)chatLog.textContent='Only divers in this room can read chat. Keep personal details private.';
+  if(bottom)chatLog.scrollTop=chatLog.scrollHeight;
+ }
+ const roster=JSON.stringify(players);
+ if(peopleKey===roster)return;
+ peopleKey=roster;
+ people.replaceChildren(...players.map(p=>{
+  const row=document.createElement('div'),name=document.createElement('span');
+  name.textContent=p.name+(p.me?' (you)':'')+(p.host?' · Host':'');row.append(name);
+  if(p.seat!=null){
+   const kick=document.createElement('button');kick.textContent='Kick';
+   kick.onclick=async()=>{
+    if(!confirm('Remove '+p.name+' from this room for the rest of the session?'))return;
+    kick.disabled=true;
+    try{await api('social',{code:room.code,action:'kick',seat:p.seat,joined:p.joined,name:p.name});wake();syncSocial()}
+    catch(e){$('social-error').textContent=e.message;kick.disabled=false}
+   };
+   row.append(kick);
+  }
+  return row;
+ }));
+}
+async function syncSocial(){
+ clearTimeout(socialTimer);
+ if(!room||document.hidden)return;
+ if(reading){refreshAgain=true;return}
+ reading=true;
+ try{
+  const data=await api('social');
+  renderSocial(data);
+  if(data.players.length!==room.players.length&&!busy&&!voting)wake();
+  if($('social-error').textContent==='Reconnecting…')$('social-error').textContent='';
+ }catch(e){
+  if(e.status===403)return location.replace('/multiplayer.html?removed=1');
+  if(e.status===404){panel.close();error('Room expired.');return}
+  $('social-error').textContent='Reconnecting…';
+ }finally{reading=false}
+ socialTimer=setTimeout(syncSocial,refreshAgain?0:panel.open?1500:5000);refreshAgain=false;
+}
+document.addEventListener('visibilitychange',syncSocial);
+composer.onsubmit=async event=>{
+ event.preventDefault();
+ const input=$('social-input'),send=composer.querySelector('button'),message=input.value.trim();
+ if(!message||send.disabled)return;
+ send.disabled=true;$('social-error').textContent='';
+ try{
+  await api('social',{code:room.code,action:'chat',message});
+  if(input.value.trim()===message)input.value='';
+  chatLog.scrollTop=chatLog.scrollHeight;syncSocial();
+ }catch(e){$('social-error').textContent=e.message}
+ finally{send.disabled=false;input.focus()}
+};

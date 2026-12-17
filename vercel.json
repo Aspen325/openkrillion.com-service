@@ -94,6 +94,10 @@
       "destination": "/api/index?__ok_route=%2Fapi%2Fadmin%2Fsync"
     },
     {
+      "source": "/api/multiplayer/social",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fmultiplayer%2Fsocial"
+    },
+    {
       "source": "/api/multiplayer/status",
       "destination": "/api/index?__ok_route=%2Fapi%2Fmultiplayer%2Fstatus"
     },

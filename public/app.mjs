@@ -28,7 +28,7 @@ function updateResume(){
 }
 function selectedEdition(){return $('archive-picker').hidden?'daily':$('archive-edition').value||'daily';}
 function selectEdition(value){const select=$('archive-edition');if(Array.from(select.options).some(option=>option.value===value)){select.value=value;write('ok:edition',value);if(today?.date)write('ok:edition-date',today.date);updateEditionButton();}}
-function updateEditionButton(){const value=selectedEdition(),daily=value==='daily';$('start-btn').textContent=daily?'▼ BEGIN DESCENT ▼':value==='random'?'▼ RANDOM HISTORICAL DIVE ▼':'▼ NEW HISTORICAL DIVE ▼';$('mode-daily').setAttribute('aria-pressed',String(daily));$('mode-random').setAttribute('aria-pressed',String(!daily));$('home-tagline').textContent=daily?'THE DAILY DIVE':value==='random'?'THE RANDOM DIVE':'THE HISTORICAL DIVE';$('home-subline').textContent=daily?'7 prompts · 25 seconds each · rarer answers sink deeper':'Explore the archive · unlimited practice · no daily score';}
+function updateEditionButton(){const value=selectedEdition(),daily=value==='daily';$('start-btn').textContent=daily?'▼ BEGIN DESCENT ▼':value==='random'?'▼ RANDOM DIVE ▼':'▼ ARCHIVE DIVE ▼';$('mode-daily').setAttribute('aria-pressed',String(daily));$('mode-random').setAttribute('aria-pressed',String(!daily));$('home-tagline').textContent=daily?'THE DAILY DIVE':value==='random'?'THE RANDOM DIVE':'THE HISTORICAL DIVE';$('home-subline').textContent=daily?'7 prompts · 25 seconds each · rarer answers sink deeper':'Explore the archive · unlimited practice · no daily score';}
 function updateDailyControls(){
  const completed=!!today?.dailyCompleted,option=$('archive-edition').querySelector('option[value="daily"]');
  if(option){option.textContent=today?.dailyPending?'Today’s dive · pending':completed?'Today’s dive · completed':'Today’s dive';option.disabled=!!today?.dailyPending||(completed&&!!today?.archiveAvailable);}
@@ -319,3 +319,18 @@ setInterval(checkDaily,30000);document.addEventListener('visibilitychange',()=>{
 
 window.okPlay=()=>[phase==='intro'?'Browsing':phase==='done'?'Results':paused?'Paused':
   game?.mode==='daily'?'Daily':game?.originalDate?'Historical':'Practice',''];
+
+const onlineCount=document.getElementById('online-count');
+async function updateOnline(){
+ if(!onlineCount||document.hidden||phase!=='intro')return;
+ try{
+  const response=await fetch('/api/metrics?online=1',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(6500)});
+  const {online}=await response.json();
+  if(!response.ok||!Number.isSafeInteger(online))throw Error();
+  onlineCount.textContent=online.toLocaleString()+(document.documentElement.lang.startsWith('zh')?' 在线':' online');
+  onlineCount.hidden=false;
+ }catch{onlineCount.hidden=true}
+}
+setTimeout(updateOnline,1200);
+setInterval(updateOnline,15000);
+document.addEventListener('visibilitychange',updateOnline);

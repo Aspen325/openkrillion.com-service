@@ -14,7 +14,7 @@
 <div class="roomhead"><div><small>ROOM CODE</small><strong id="room-code"></strong></div><button id="copy" class="small secondary">COPY INVITE</button></div>
 <p id="room-note" class="hint"></p><p id="phase" class="phase" aria-live="polite"></p>
 
-<h2 id="board-title">Divers</h2><ol id="board"></ol>
+<div id="social-bar"><h2 id="board-title">Divers</h2><button id="social-open" aria-haspopup="dialog">Chat</button></div><ol id="board"></ol>
 <button id="start" hidden>START THE DIVE</button><button id="leave" class="secondary small">BACK TO LOBBY</button>
 </section>
 <p id="error" class="error" role="alert"></p>
@@ -28,4 +28,11 @@
 <section id="landing" class="landing pixel-frame" aria-live="polite" hidden><img id="land-icon" class="land-icon" src="/assets/plankton.svg" alt="" width="88" height="88"><p class="eyebrow" id="land-tier"></p><h2 id="land-answer"></h2><p id="land-points"></p><p id="land-quip"></p></section>
 <div id="falling-answer" class="falling-answer" hidden></div><div id="tier-ladder" class="tier-ladder" aria-hidden="true" hidden></div>
 <div id="answer-dock" class="answer-dock" hidden><div class="answer-status" role="status" id="answer-status"></div><form id="answer-form" autocomplete="off"><div class="timer" aria-label="Seconds remaining"><span id="timer-number">25</span><svg viewBox="0 0 60 60" aria-hidden="true"><circle cx="30" cy="30" r="25"/><circle class="timer-ring" cx="30" cy="30" r="25"/></svg></div><div class="input-wrap"><label class="sr-only" for="answer">Your answer</label><input id="answer" name="answer" data-clarity-mask="true" placeholder="type one answer…" maxlength="256" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="send"><div class="time-bar"></div></div><button id="submit-btn" type="submit">DIVE</button></form></div><p class="preview-label pixel-frame" id="preview-label" hidden></p>
-<section class="results" id="results" hidden tabindex="-1"></section><div id="mp-game-error" role="alert"></div></main><aside id="mp-sidebar" hidden aria-label="Player depth chart"><h2>DIVE DEPTH</h2><p id="mp-round-clock" aria-live="off"></p><div id="mp-chart" role="img" aria-label="Depths from zero to 7000 metres"></div><div id="mp-legend"></div><section id="mp-reveal" hidden><h3>ROUND ANSWERS</h3><div id="mp-answer-list"></div></section></aside><script type="module" src="/multiplayer.mjs"></script></body></html>
+<section class="results" id="results" hidden tabindex="-1"></section><div id="mp-game-error" role="alert"></div></main><aside id="mp-sidebar" hidden aria-label="Player depth chart"><h2>DIVE DEPTH</h2><p id="mp-round-clock" aria-live="off"></p><div id="mp-chart" role="img" aria-label="Depths from zero to 7000 metres"></div><div id="mp-legend"></div><section id="mp-reveal" hidden><h3>ROUND ANSWERS</h3><div id="mp-answer-list"></div></section></aside>
+<dialog id="social" aria-label="Room chat and players">
+<header><button id="social-chat" aria-pressed="true">Chat</button><button id="social-players" aria-pressed="false">Players</button><button id="social-close" aria-label="Close">×</button></header>
+<div id="social-log" role="log" aria-label="Room messages"></div>
+<div id="social-list" hidden></div>
+<div id="social-error" role="alert"></div>
+<form id="social-form"><input id="social-input" maxlength="160" aria-label="Message room" placeholder="Message room…" autocomplete="off" required><button>Send</button></form>
+</dialog><script type="module" src="/multiplayer.mjs"></script></body></html>

@@ -84,6 +84,7 @@ async function vote(env,initial,player,data,now,puzzleFor){
     const room=attempt?await getRoom(db,code):initial;
     if(!room||clock(room.starts_at,now()).phase!=='finished')return fail('Voting is closed.',409);
     const puzzle=JSON.parse(room.puzzle);
+    if(puzzle.mpKicked?.includes(player))return fail('No longer in room.',403);
     if(data.match!==(puzzle.mpMatch||0))return fail('This vote is for a previous dive.',409);
     const votes=new Set(puzzle.mpVotes||[]);
     if(data.ready===votes.has(player))return json(await snapshot(db,room,player,now()));
@@ -97,7 +98,7 @@ async function vote(env,initial,player,data,now,puzzleFor){
       if(!next)return fail('No new dive available. Try again.',503);
       const start=now()+5000;
       if(room.expires_at<=start+7*SLOT_MS)return fail('This room is expiring.',409);
-      const fresh=JSON.stringify({...next,mpMatch:data.match+1,mpVotes:[]});
+      const fresh=JSON.stringify({...next,mpKicked:puzzle.mpKicked,mpChat:puzzle.mpChat,mpChatSeq:puzzle.mpChatSeq,mpMatch:data.match+1,mpVotes:[]});
       const [,updated]=await db.batch([
         db.prepare('DELETE FROM mp_answers WHERE code=? AND EXISTS (SELECT 1 FROM mp_rooms WHERE '+guard+')').bind(code,...args),
         db.prepare('UPDATE mp_rooms SET puzzle=?,starts_at=? WHERE '+guard).bind(fresh,start,...args)
@@ -147,8 +148,73 @@ function probeSQL(db,phase){
    db.supportsWatching?",(SELECT until_ms FROM admin_watch WHERE room='multiplayer:'||r.code||':'||r.expires_at) AS watch_until":'';
  return 'SELECT r.code,r.starts_at,r.expires_at'+extra+' FROM mp_rooms r';
 }
+// This projection never exposes a browser's login cookie or the puzzle.
+const socialSQL=`SELECT r.code,r.host,r.expires_at,
+  json_extract(r.puzzle,'$.mpChat') AS messages,
+  (SELECT json_group_array(json_array(player,name,rowid,joined_at)) FROM mp_members WHERE code=r.code) AS members
+  FROM mp_rooms r`;
+async function readSocial(env,code,player,time){
+  const db=env.DB;
+  const row=env.PLATFORM==='vercel'?await roomRead(db,socialSQL,code):await db.prepare(socialSQL+' WHERE r.code=?').bind(code).first();
+  if(!row||row.expires_at<=time)return fail('Room expired.',404);
+  const members=JSON.parse(row.members);
+  if(!members.some(([id])=>id===player))return fail('You are no longer in this room.',403);
+  const players=members.map(([id,name,seat,joined])=>({name,me:id===player,host:id===row.host,
+    ...(player===row.host&&id!==player?{seat,joined}:{})}));
+  const messages=JSON.parse(row.messages||'[]').map(({id,name,message,author})=>({id,name,message,me:author===player,host:author===row.host}));
+  return json({players,messages});
+}
+async function changeSocial(db,initial,player,data,now){
+  const {code,host}=initial;
+  const kick=data.action==='kick';
+  if(kick&&player!==host)return fail('Only the host can remove players.',403);
+  const message=typeof data.message==='string'?data.message.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,' ').trim():'';
+  if(!kick&&(data.action!=='chat'||!message||message.length>160))return fail('Enter a message of 1–160 characters.');
+  const target=kick&&Number.isSafeInteger(data.seat)&&Number.isSafeInteger(data.joined)?
+    await db.prepare('SELECT player FROM mp_members WHERE code=? AND rowid=? AND joined_at=? AND name=?').bind(code,data.seat,data.joined,String(data.name)).first():null;
+  if(kick&&(!target||target.player===host))return fail('Select another player.',409);
+  // Compare and swap so messages, removals and simultaneous votes cannot overwrite each other.
+  for(let n=0;n<8;n++){
+    const room=n?await getRoom(db,code):initial,time=now();
+    if(!room||room.expires_at<=time)return fail('Room expired.',404);
+    const state=JSON.parse(room.puzzle),chat=state.mpChat||[];
+    if(state.mpKicked?.includes(player))return fail('You are no longer in this room.',403);
+    if(kick){
+      const id=target.player;
+      if(state.mpKicked?.includes(id))return fail('Already removed.',409);
+      state.mpKicked=[...(state.mpKicked||[]),id];
+      state.mpVotes=(state.mpVotes||[]).filter(p=>p!==id);
+      state.mpChat=chat.filter(m=>m.author!==id);
+      const guard='EXISTS (SELECT 1 FROM mp_rooms WHERE code=? AND puzzle=? AND host=?)';
+      const args=[code,id,code,room.puzzle,player];
+      const [,removed]=await db.batch([
+        db.prepare('DELETE FROM mp_answers WHERE code=? AND player=? AND '+guard).bind(...args),
+        db.prepare('DELETE FROM mp_members WHERE code=? AND player=? AND '+guard).bind(...args),
+        db.prepare('UPDATE mp_rooms SET puzzle=? WHERE code=? AND puzzle=? AND host=?').bind(JSON.stringify(state),code,room.puzzle,player)
+      ]);
+      if(!removed.meta.changes)continue;
+      wake(db,code);
+    }else{
+      const sender=await getMember(db,code,player);
+      if(!sender)return fail('Join the room first.',403);
+      if(chat.some(m=>m.author===player&&time-m.at<1800))return fail('Wait a moment before sending again.',429);
+      state.mpChatSeq=(state.mpChatSeq||0)+1;
+      state.mpChat=[...chat,{id:state.mpChatSeq,author:player,name:sender.name,message,at:time}].slice(-40);
+      const sent=await db.prepare('UPDATE mp_rooms SET puzzle=? WHERE code=? AND puzzle=?').bind(JSON.stringify(state),code,room.puzzle).run();
+      if(!sent.meta.changes)continue;
+    }
+    return json({ok:true});
+  }
+  return fail('Room busy. Try again.',409);
+}
+
 export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Date.now}){
   const db=env.DB,path=url.pathname;
+  if(request.method==='GET'&&path==='/api/multiplayer/social'){
+    const code=cleanCode(url.searchParams.get('code'));
+    if(!validCode(code)||!player)return fail('Room not found.',404);
+    return readSocial(env,code,player,now());
+  }
   if(request.method==='GET'&&path==='/api/multiplayer/status'){
     const code=cleanCode(url.searchParams.get('code'));
     if(!validCode(code)||!player)return fail('Room not found.',404);
@@ -212,17 +278,19 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
   const room=await getRoom(db,code);
   if(!room||room.expires_at<=now())return fail('Room not found or expired.',404);
   if(path==='/api/multiplayer/join'){
+    if(JSON.parse(room.puzzle).mpKicked?.includes(id))return fail('The host removed you from this room.',403);
     if(env.ROOM_ADMIN_JOIN&&await getMember(db,code,id))return fail('You already have a seat.',409);
     if(!await getMember(db,code,id)){
       if(!name)return fail('Enter a display name.');
       // A single conditional insert enforces capacity and prevents joining after start.
-      await db.prepare('INSERT OR IGNORE INTO mp_members(code,player,name,joined_at) SELECT code,?,?,? FROM mp_rooms WHERE code=? AND starts_at IS NULL AND expires_at>? AND (SELECT COUNT(*) FROM mp_members WHERE code=?)<?').bind(id,name,now(),code,now(),code,MAX_PLAYERS).run();
+      await db.prepare('INSERT OR IGNORE INTO mp_members(code,player,name,joined_at) SELECT code,?,?,? FROM mp_rooms WHERE code=? AND starts_at IS NULL AND expires_at>? AND NOT EXISTS (SELECT 1 FROM json_each(puzzle,\'$.mpKicked\') WHERE value=?) AND (SELECT COUNT(*) FROM mp_members WHERE code=?)<?').bind(id,name,now(),code,now(),id,code,MAX_PLAYERS).run();
       if(!await getMember(db,code,id))return fail('Room is full or the game has already started.',409);
     }
     wake(db,code);
     return json(await snapshot(db,await readSnapshot(db,code),id,now()),200,cookie(id,url));
   }
   if(!player||!await getMember(db,code,player))return fail('Join the room first.',403);
+  if(path==='/api/multiplayer/social')return changeSocial(db,room,player,data,now);
   if(path==='/api/multiplayer/rematch')return vote(env,room,player,data,now,puzzleFor);
   if(path==='/api/multiplayer/start'){
     if(room.host!==player)return fail('Only the host can start.',403);
@@ -250,7 +318,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
     if(acceptedAt>=stage.deadline)return fail('This answer window is closed.',409);
     const remaining=stage.deadline-acceptedAt;
     const [insert]=await db.batch([
-      db.prepare('INSERT OR IGNORE INTO mp_answers(code,player,round,answer,tier,score) SELECT code,?,?,?,?,? FROM mp_rooms WHERE code=? AND starts_at=?').bind(player,stage.round,match.answer,match.tier,TIERS[match.tier].score,code,room.starts_at),
+      db.prepare('INSERT OR IGNORE INTO mp_answers(code,player,round,answer,tier,score) SELECT code,?,?,?,?,? FROM mp_rooms WHERE code=? AND starts_at=? AND EXISTS (SELECT 1 FROM mp_members WHERE code=? AND player=?)').bind(player,stage.round,match.answer,match.tier,TIERS[match.tier].score,code,room.starts_at,code,player),
       db.prepare('UPDATE mp_rooms SET starts_at=starts_at-? WHERE code=? AND starts_at=? AND (SELECT COUNT(*) FROM mp_answers WHERE code=? AND round=?)=(SELECT COUNT(*) FROM mp_members WHERE code=?)').bind(remaining,code,room.starts_at,code,stage.round,code)
     ]);
     wake(db,code);
