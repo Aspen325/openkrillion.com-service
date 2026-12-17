@@ -119,3 +119,16 @@ test('SSR SEO exposes an expandable guide, correct canonical and no crawler-spec
 test('public docs GET and HEAD are readable UTF-8 and not SPA HTML',async()=>{
   const s=service();for(const path of Object.keys(documents()))for(const method of ['GET','HEAD']){const r=await worker.fetch(new Request('http://localhost:3051'+path,{method}),s.env,{});assert.equal(r.status,200);assert.match(r.headers.get('Content-Type'),/text\/plain; charset=utf-8/);const body=await r.text();if(method==='HEAD')assert.equal(body,'');else{assert.ok(body.startsWith('# OpenKrillion'));assert.ok(!body.includes('<!doctype html>'));}}s.env.DB.close();
 });
+
+test('spelling hints preserve the round, reveal no answer and cannot score on timeout', async () => {
+  const s = service();
+  try {
+    const {body:{runId}} = await s.call('/api/start',{});
+    const guess = {runId, round:0, answer:'mashed potatoxs', confirm:true, previewCorrection:false};
+    const {body} = await s.call('/api/answer',guess);
+    assert.deepEqual(body,{rejected:true, checkSpelling:true, message:'Check your spelling.'});
+    const {body:timed} = await s.call('/api/answer',{...guess,timeout:true});
+    assert.equal(timed.result.score,0);
+    assert.equal(timed.result.answer,null);
+  } finally { s.env.DB.close(); }
+});

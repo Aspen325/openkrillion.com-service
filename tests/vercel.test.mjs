@@ -380,6 +380,8 @@ test('verified daily suggests ski jumping and awards the stored tier in solo and
   assert.equal(result.score,60);assert.equal(result.answer,'Ski Jumping');
   const {code}=await post('multiplayer/create',{edition:'daily',name:'Host'});
   sqlite.prepare('UPDATE mp_rooms SET starts_at=? WHERE code=?').run(Date.now()-5000,code);
+  const retry=await post('multiplayer/answer',{code,round:0,answer:'ski jumpinx',confirm:true});
+  assert.deepEqual(retry,{rejected:true,checkSpelling:true,message:'Check your spelling.'});
   assert.equal((await post('multiplayer/answer',{code,...guess})).correction,'Ski Jumping');
   assert.equal((await post('multiplayer/answer',{code,...guess,confirm:true})).accepted,true);
   assert.equal(sqlite.prepare('SELECT score FROM mp_answers WHERE code=?').get(code).score,60);

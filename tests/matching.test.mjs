@@ -103,3 +103,26 @@ test('ties between plausible typos stay unresolved regardless of order', () => {
     assert.equal(matchAnswer('bajer', order), null);
   }
 });
+
+test('a missing space and a swap can coexist without changing qualifiers', () => {
+  assert.equal(matchAnswer('mashedpotaotes',[country('Mashed potatoes')]).correction,true);
+  assert.equal(matchAnswer('badstation',[country('Gas station')]),null);
+  assert.equal(matchAnswer('apollo12',[country('Apollo 11')]),null);
+});
+
+test('question-specific alternate names still require a listed historical answer', async () => {
+  const puzzle = await historicalPuzzle('2026-07-16');
+  for (const [round,input,answer,correction] of [
+    [2,'bow ties','Farfalle',false], [2,'bow tie pasat','Farfalle',true],
+    [4,'Na','Sodium',false], [4,'aluminum','Aluminium',false],
+    [5,'ping ponng','Table tennis',true], [6,'kettledrms','Timpani',true],
+  ]) {
+    const result = await historicalMatch(puzzle,round,input);
+    assert.equal(result?.answer,answer,input);
+    assert.equal(result.correction,correction);
+    assert.equal(result.score,(await historicalMatch(puzzle,round,answer)).score);
+  }
+  assert.equal(await historicalMatch(puzzle,4,'Au'),null);
+  assert.equal(await historicalMatch(puzzle,4,'Naa'),null);
+  assert.equal(await historicalMatch(puzzle,0,'Na'),null);
+});

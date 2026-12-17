@@ -153,8 +153,21 @@ const words = value => stripArticle(value).split(/[\s-]+/).map(normalize).filter
 const budgets = [0, 3, 5, 7];
 const budget = key => key.length === 4 ? 2 : budgets[typoAllowance(key)];
 
-function spellingCost(input, name) {
+// A near miss can prompt a retry, but must never become a scoring candidate.
+const HINT = Symbol('check spelling');
+function spellingCost(input, name, indirect = false) {
   const target = words(name);
+  // Missing spaces plus a typo. Restore only known, equal-length boundaries.
+  if (input.length === 1 && target.length > 1 && target.every(word => word.length >= 4)
+      && target.join('').length === input[0].length) {
+    const joined = input[0];
+    let offset = 0;
+    input = target.map(word => {
+      const start = offset;
+      offset += word.length;
+      return joined.slice(start, offset);
+    });
+  }
   if (input.length !== target.length) return Infinity;
   let total = 0;
   for (let i = 0; i < target.length; i++) {
@@ -165,45 +178,61 @@ function spellingCost(input, name) {
     const limit = Math.min(budget(a), budget(b));
     if (Math.abs(a.length-b.length) * 2 > limit) return Infinity;
     const cost = distance(a,b,limit,true);
-    if (cost > limit) return Infinity;
-    total += cost;
+    if (cost > limit) {
+      // Keep uncertain substitutions and partial spellings editable. Require
+      // the same opening and enough evidence in the word itself.
+      const edits = Math.min(a.length,b.length) >= 9 ? 2 : 1;
+      if (a.length < 5 || a[0] !== b[0] || distance(a,b,edits) > edits) return Infinity;
+      total = HINT;
+    } else if (indirect && a[0] !== b[0] && !(a[0] === b[1] && a[1] === b[0])) {
+      // A changed initial on a secondary name can identify a different thing.
+      total = HINT;
+    } else if (total !== HINT) total += cost;
   }
   return total;
 }
 
 // Indexed archives also need canonical rows whose aliases have a different length.
-function typoAliasKeys(tokens, limit) {
+function typoAliasKeys(tokens, scoped, equivalents) {
   const keys = new Set();
   for (const [key, name] of aliasNames) {
-    if (spellingCost(tokens,name) <= limit) for (const form of aliases.get(key)) keys.add(form);
+    if (spellingCost(tokens,name) !== Infinity) for (const form of aliases.get(key)) keys.add(form);
+  }
+  for (const [key, names] of scoped || []) {
+    if (names.some(name => equivalents.has(normalize(name)) || spellingCost(tokens,name) !== Infinity)) keys.add(key);
   }
   return [...keys];
 }
 
-export function createMatcher(input, activitiesForInput = activityKeys(input)) {
+export function createMatcher(input, activitiesForInput = activityKeys(input), { scoped, onNearMiss } = {}) {
   const key = normalize(input);
   const equivalents = new Set(answerKeys(input));
   const tokens = words(input), stem = normalize(stripArticle(input));
   // Normalization discards symbols. Don't turn a noisy input into a near miss.
   const noisy = /[^\p{L}\p{M}\d\s.'’&-]{2,}/u.test(input);
   const allowance = noisy || [...equivalents].some(form => aliases.has(form)) ? 0 : typoAllowance(stem);
-  let bestRank = Infinity, bestDistance = Infinity;
+  let bestRank = Infinity, bestDistance = Infinity, nearMiss = false;
   const best = new Map();
   // Streaming keeps historical lists with hundreds of thousands of entries bounded.
   function consider(a) {
     const canonical = normalize(a.answer), identity = aliases.get(canonical)?.[0] || canonical;
-    const forms = new Set([canonical, ...(a.aliases || []).map(normalize)]);
+    const extra = scoped?.get(canonical);
+    const alternate = extra ? [...(a.aliases || []), ...extra] : (a.aliases || []);
+    const forms = new Set([canonical, ...alternate.map(normalize)]);
     let rank = Infinity, d = Infinity;
     if (canonical === key) { rank = 0; d = 0; }
     else if ([...forms].some(form => equivalents.has(form) || form === key) || answerKeys(a.answer).some(form => equivalents.has(form))) { rank = 1; d = 0; }
     else if (activitiesForInput.size && [...forms].some(form => activitiesForInput.has(form))) { rank = 2; d = 0; }
     else if (bestRank >= 3 && allowance) {
-      const names = [a.answer, ...(a.aliases || [])];
+      const names = [a.answer, ...alternate];
       for (const form of aliases.get(canonical) || []) names.push(aliasNames.get(form));
       for (const name of names) {
-        const length = name === a.answer && !/^the\s/i.test(name) ? canonical.length : normalize(stripArticle(name)).length;
+        const form = name === a.answer ? canonical : normalize(name);
+        const length = /^the\s/i.test(name) ? normalize(stripArticle(name)).length : form.length;
         if (Math.abs(length - stem.length) > allowance) continue;
-        d = Math.min(d, spellingCost(tokens,name));
+        const cost = spellingCost(tokens, name, form !== canonical);
+        if (cost === HINT) nearMiss = true;
+        else d = Math.min(d, cost);
       }
       if (d <= budget(stem)) rank = 3;
     }
@@ -216,14 +245,19 @@ export function createMatcher(input, activitiesForInput = activityKeys(input)) {
   // hide an equally close, different answer farther down the list.
   return {
     consider, allowance, length: stem.length,
-    aliasKeys: () => typoAliasKeys(tokens, budget(stem)),
-    result: () => best.size === 1 ? { ...best.values().next().value, correction: bestRank >= 2 } : null,
+    aliasKeys: () => typoAliasKeys(tokens, scoped, equivalents),
+    hasExactOrActivity: () => bestRank <= 2,
+    result() {
+      if (best.size === 1) return { ...best.values().next().value, correction: bestRank >= 2 };
+      if (nearMiss || best.size > 1) onNearMiss?.();
+      return null;
+    },
   };
 }
-export function matchAnswer(input, answers, activitiesForInput = activityKeys(input)) {
+export function matchAnswer(input, answers, activitiesForInput = activityKeys(input), options) {
   const key = normalize(input);
   if (!key || key.length > 256) return null;
-  const matcher = createMatcher(input, activitiesForInput);
+  const matcher = createMatcher(input, activitiesForInput, options);
   for (const answer of answers) matcher.consider(answer);
   return matcher.result();
 }

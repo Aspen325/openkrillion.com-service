@@ -25,6 +25,11 @@ try{
   await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='answering');
   await page.waitForTimeout(450);await page.screenshot({path:output+'/desktop-answer.png'});
   await page.locator('#answer').fill('zzzzzzzzzz');await page.locator('#answer').press('Enter');await page.waitForFunction(()=>document.getElementById('answer-status').textContent.includes('no echo'));
+  await page.locator('#answer').fill('mashed potatoxs');
+  await page.locator('#answer').press('Enter');
+  await page.waitForFunction(()=>document.getElementById('answer-status').textContent==='Check your spelling.');
+  assert.equal(await page.locator('#answer').inputValue(),'mashed potatoxs');
+  assert.equal(await page.locator('#submit-btn').textContent(),'DIVE');
   await page.locator('#answer').fill('mashed potates');await page.locator('#answer').press('Enter');await page.waitForFunction(()=>document.getElementById('answer-status').textContent.includes('corrects to'));assert.equal(await page.locator('#answer').inputValue(),'Mashed potatoes');
   await page.locator('#answer').press('Enter');await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='landed',{timeout:15000});
   await page.waitForTimeout(1000);await page.screenshot({path:output+'/desktop-landing.png'});

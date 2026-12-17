@@ -34,7 +34,7 @@ See [Puffer Party documentation](docs/puffer-party.md) for technical details and
 - Animated ocean descent, multiple depth zones, procedural pixel art and synthesized sound effects.
 - Score and depth reports, answer review with search/pagination for archived puzzles, shareable results and a browser-local logbook.
 - Dive buddies, unlockable companions and a hidden Easter egg.
-- Solo, multiplayer and archive games share server-side answer matching. Exact answers and known aliases take priority. Spelling suggestions check each word, preserve numbers and skip ties.
+- Solo, multiplayer and archive games share server-side answer matching. Exact answers and known aliases take priority. Spelling suggestions check each word and preserve numbers. Uncertain matches and ties prompt a spelling check without revealing an answer or awarding points. Some questions support additional names, such as instrument synonyms or chemical symbols, only for answers listed in that round.
 - Daily and practice progress, pause/resume for solo dives and a shared mode navigation interface.
 - Responsive desktop, phone and tablet layouts, including iPad landscape keyboard handling and canvas stabilization while typing.
 - Low-power and colorblind settings, reduced-motion support, and English/Chinese help. Gameplay prompts remain in English.

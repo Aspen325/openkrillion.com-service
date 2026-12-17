@@ -265,7 +265,7 @@ $('answer-form').onsubmit=async e=>{
   const result=await api('answer',{code,round,answer,confirm:confirmation===answer});
   if(epoch!==current||!room||room.round!==round)return;
   if(result.correction){confirmation=result.correction;$('answer').value=result.correction;$('submit-btn').textContent='CONFIRM';$('answer-status').className='answer-status correction';$('answer-status').textContent='Did you mean '+result.correction+'? Press confirm.'}
-  else if(result.rejected){confirmation=null;$('submit-btn').textContent='DIVE';$('answer-status').textContent=result.message;sound.event('reject');$('answer').classList.remove('shake');void $('answer').offsetWidth;$('answer').classList.add('shake');if(settings.clearRejected)$('answer').value=''}
+  else if(result.rejected){confirmation=null;$('submit-btn').textContent='DIVE';$('answer-status').textContent=result.message;sound.event('reject');$('answer').classList.remove('shake');void $('answer').offsetWidth;$('answer').classList.add('shake');if(result.checkSpelling)$('answer').focus();if(settings.clearRejected&&!result.checkSpelling)$('answer').value=''}
   else if(result.accepted){locked=true;confirmation=null;sound.event('submit');$('answer-status').textContent='Answer locked in · waiting for other divers';signalChange();if(result.state){show(result.state);reconcile=false}}
  }catch(e){if(epoch===current)error(e.message)}
  finally{if(epoch===current){busy=false;if(room){if(room.phase==='answer'){$('answer').disabled=locked;$('submit-btn').disabled=locked||!$('answer').value.trim()}schedule(reconcile?0:undefined)}}}
