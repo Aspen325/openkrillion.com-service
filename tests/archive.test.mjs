@@ -22,6 +22,11 @@ test('SQL archives accept common aliases and typo corrections without changing s
  const db={prepare(query){return {bind(...args){return {async first(){return sql.prepare(query).get(...args)||null;},async all(){return {results:sql.prepare(query).all(...args)};}};}};}};
  try{
   const puzzle={archiveId:'test',prompts:[{id:'p1',text:'Name a country'}]};
+  insert.run('test',0,'unitedkingdom','United Kingdom','rare',60);
+  insert.run('test',0,'apollo11','Apollo 11','rare',60);
+  assert.equal((await resolveAnswer(db,puzzle,0,'great britian')).answer,'United Kingdom');
+  assert.equal((await resolveAnswer(db,puzzle,0,'the braizl')).correction,true);
+  assert.equal(await resolveAnswer(db,puzzle,0,'Apollo 12'),null);
   const alias=await resolveAnswer(db,puzzle,0,'drc');
   assert.equal(alias.answer,'Democratic Republic of the Congo');assert.equal(alias.correction,false);assert.equal(alias.tier,'rare');
   const typo=await resolveAnswer(db,puzzle,0,'braizl');

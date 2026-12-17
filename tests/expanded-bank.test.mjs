@@ -31,3 +31,22 @@ test('old saved sample upgrades, reference and new snapshots remain unchanged',(
  assert.equal(expandSample(ref),ref);
  const current={...DEMO,sample:true};assert.equal(expandSample(current),current);
 });
+
+test('withholding a sample answer never turns it into a different answer', () => {
+  for (const {answers} of DEMO.prompts) {
+    for (const omitted of answers) {
+      const remaining = answers.filter(answer => answer !== omitted);
+      assert.equal(matchAnswer(omitted.answer, remaining), null, omitted.answer);
+    }
+  }
+});
+
+test('swapping the first distinct pair in a long enough sample word recovers the answer', () => {
+  for (const {answers} of DEMO.prompts) {
+    for (const {answer} of answers) {
+      const typo = answer.replace(/([a-z])(?!\1)([a-z])(?=[a-z]{2})/i, '$2$1');
+      if (typo === answer) continue;
+      assert.equal(matchAnswer(typo, answers)?.answer, answer, typo);
+    }
+  }
+});

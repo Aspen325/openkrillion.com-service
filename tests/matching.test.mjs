@@ -72,3 +72,34 @@ test('activity suggestions retain qualifiers and handle spelling changes in eith
   assert.deepEqual(matchAnswer('ski jump',options),{...country('Ski Jump'),correction:false});
   assert.equal(matchAnswer('jump',[{...country('A'),aliases:['Jumping']},{...country('B'),aliases:['Jumping']}]),null);
 });
+
+test('spelling suggestions handle repeats, nearby keys, articles and long aliases', () => {
+  for (const [input, answer] of [
+    ['ilon', 'Lion'], ['lioon', 'Lion'], ['brszil', 'Brazil'], ['frnce', 'France'],
+    ['the kagnaroo', 'Kangaroo'], ['avengres', 'The Avengers'],
+    ['great britian', 'United Kingdom'], ['czech repbulic', 'Czechia'],
+    ['guradians of the glaaxy', 'Guardians of the Galaxy'],
+    ['untied staets of amreica', 'United States'],
+  ]) assert.deepEqual(matchAnswer(input, [country(answer)]), {...country(answer), correction:true}, input);
+});
+
+test('similar wrong answers, short qualifiers, changed numbers and noise stay wrong', () => {
+  for (const [input, answer] of [
+    ['Iran', 'Iraq'], ['Austria', 'Australia'], ['goats', 'Goat'],
+    ['moron', 'Boron'], ['chili', 'Chile'], ['dear', 'Deer'],
+    ['fried tomatoes', 'Fried potatoes'], ['masked potatoes', 'Mashed potatoes'],
+    ['Michael Gordon', 'Michael Jordan'], ['LeBron Jones', 'LeBron James'],
+    ['bad station', 'Gas station'], ['World War II', 'World War I'],
+    ['Apollo 12', 'Apollo 11'], ['Formula 2', 'Formula 1'],
+    ['the lord of rings', 'The Lord of the Rings'],
+    ['qwerty', 'Yttrium'], ['xxzz station', 'Fire station'], ['aaaaaa', 'Banana'],
+    ['br@@zil', 'Brazil'], ['braz1l', 'Brazil'], ['United States of xxxx', 'United States of America'],
+  ]) assert.equal(matchAnswer(input, [country(answer)]), null, input);
+});
+
+test('ties between plausible typos stay unresolved regardless of order', () => {
+  const answers = ['Baker', 'Baher'].map(country);
+  for (const order of [answers, [...answers].reverse()]) {
+    assert.equal(matchAnswer('bajer', order), null);
+  }
+});

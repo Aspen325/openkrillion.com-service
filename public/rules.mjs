@@ -80,10 +80,11 @@ const aliasGroups = [
   ['French fries', 'fries'],
   ['Baked potato', 'jacket potato'],
 ];
-const aliases = new Map();
+const aliases = new Map(), aliasNames = new Map();
 for (const group of aliasGroups) {
   const keys = [...new Set(group.map(normalize))];
   for (const key of keys) aliases.set(key, keys);
+  for (const name of group) aliasNames.set(normalize(name), name);
 }
 export const answerKeys = value => {
   const key = normalize(value), withoutThe = /^the\s+/i.test(String(value).trim()) ? normalize(String(value).trim().replace(/^the\s+/i, '')) : key;
@@ -109,30 +110,87 @@ export function activityKeys(input) {
   }
   return variants;
 }
-export const typoAllowance = key => key.length < 4 ? 0 : key.length < 8 ? 1 : 2;
-export function distance(a, b, limit = Infinity) {
+export const typoAllowance = key => key.length < 4 ? 0 : key.length < 8 ? 1 : key.length < 14 ? 2 : 3;
+const keyboard = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const neighbors = new Map();
+for (const [y, row] of keyboard.entries()) {
+  for (const [x, letter] of [...row].entries()) {
+    const adjacent = new Set([row[x-1], row[x+1]]);
+    if (y > 0) adjacent.add(keyboard[y-1][x]).add(keyboard[y-1][x+1]);
+    if (y < 2) adjacent.add(keyboard[y+1][x-1]).add(keyboard[y+1][x]);
+    neighbors.set(letter, adjacent);
+  }
+}
+// In spelling mode, swaps and repeated keys cost two, ordinary edits cost three.
+// Protect word boundaries from arbitrary prefix/suffix changes and completions.
+function skipCost(word, i) {
+  if (word[i] === word[i-1] || word[i] === word[i+1]) return 2;
+  return i === 0 || i === word.length-1 ? Infinity : 3;
+}
+export function distance(a, b, limit = Infinity, spelling = false) {
   if (Math.abs(a.length - b.length) > limit) return limit + 1;
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i), previous;
+  let row = [0], previous;
+  for (let j = 1; j <= b.length; j++) row[j] = row[j-1] + (spelling ? skipCost(b,j-1) : 1);
   for (let i = 1; i <= a.length; i++) {
-    const next = [i];
+    const deletion = spelling ? skipCost(a,i-1) : 1;
+    const next = [row[0] + deletion];
     for (let j = 1; j <= b.length; j++) {
-      next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], previous[j - 2] + 1);
+      const x = a[i-1], y = b[j-1];
+      const change = x === y ? 0 : !spelling ? 1 : neighbors.get(x)?.has(y) ? 3 : Infinity;
+      next[j] = Math.min(next[j-1] + (spelling ? skipCost(b,j-1) : 1), row[j] + deletion, row[j-1] + change);
+      if (i > 1 && j > 1 && x === b[j-2] && a[i-2] === y) next[j] = Math.min(next[j], previous[j-2] + (spelling ? 2 : 1));
     }
-    if (Math.min(...next) > limit) return limit + 1;
+    // A swap can jump over an unreachable row, especially at the start.
+    if (Math.min(...next) > limit && Math.min(...row) + (spelling ? 2 : 1) > limit) return limit + 1;
     previous = row; row = next;
   }
   return row[b.length];
 }
-export function matchAnswer(input, answers, activitiesForInput = activityKeys(input)) {
+const stripArticle = value => String(value).trim().replace(/^the\s+/i, '');
+const words = value => stripArticle(value).split(/[\s-]+/).map(normalize).filter(Boolean);
+// Four letters require a swap or repeat. Longer guesses can combine one
+// ordinary error with swaps/repeats, up to three mistakes across the phrase.
+const budgets = [0, 3, 5, 7];
+const budget = key => key.length === 4 ? 2 : budgets[typoAllowance(key)];
+
+function spellingCost(input, name) {
+  const target = words(name);
+  if (input.length !== target.length) return Infinity;
+  let total = 0;
+  for (let i = 0; i < target.length; i++) {
+    const a = input[i], b = target[i];
+    if (a === b) continue;
+    // A shared phrase must never subsidize a changed number or short qualifier.
+    if (/\d/.test(a+b) || Math.min(a.length,b.length) < 4) return Infinity;
+    const limit = Math.min(budget(a), budget(b));
+    if (Math.abs(a.length-b.length) * 2 > limit) return Infinity;
+    const cost = distance(a,b,limit,true);
+    if (cost > limit) return Infinity;
+    total += cost;
+  }
+  return total;
+}
+
+// Indexed archives also need canonical rows whose aliases have a different length.
+function typoAliasKeys(tokens, limit) {
+  const keys = new Set();
+  for (const [key, name] of aliasNames) {
+    if (spellingCost(tokens,name) <= limit) for (const form of aliases.get(key)) keys.add(form);
+  }
+  return [...keys];
+}
+
+export function createMatcher(input, activitiesForInput = activityKeys(input)) {
   const key = normalize(input);
-  if (!key || key.length > 256) return null;
   const equivalents = new Set(answerKeys(input));
-  const allowance = [...equivalents].some(form => aliases.has(form)) ? 0 : typoAllowance(key);
+  const tokens = words(input), stem = normalize(stripArticle(input));
+  // Normalization discards symbols. Don't turn a noisy input into a near miss.
+  const noisy = /[^\p{L}\p{M}\d\s.'’&-]{2,}/u.test(input);
+  const allowance = noisy || [...equivalents].some(form => aliases.has(form)) ? 0 : typoAllowance(stem);
   let bestRank = Infinity, bestDistance = Infinity;
   const best = new Map();
   // Streaming keeps historical lists with hundreds of thousands of entries bounded.
-  for (const a of answers) {
+  function consider(a) {
     const canonical = normalize(a.answer), identity = aliases.get(canonical)?.[0] || canonical;
     const forms = new Set([canonical, ...(a.aliases || []).map(normalize)]);
     let rank = Infinity, d = Infinity;
@@ -140,21 +198,34 @@ export function matchAnswer(input, answers, activitiesForInput = activityKeys(in
     else if ([...forms].some(form => equivalents.has(form) || form === key) || answerKeys(a.answer).some(form => equivalents.has(form))) { rank = 1; d = 0; }
     else if (activitiesForInput.size && [...forms].some(form => activitiesForInput.has(form))) { rank = 2; d = 0; }
     else if (bestRank >= 3 && allowance) {
-      for (const form of forms) {
-        // Short acronyms are exact-only, even when the input is longer.
-        if (form.length < 4 || Math.abs(form.length - key.length) > allowance) continue;
-        d = Math.min(d, distance(key, form, allowance));
+      const names = [a.answer, ...(a.aliases || [])];
+      for (const form of aliases.get(canonical) || []) names.push(aliasNames.get(form));
+      for (const name of names) {
+        const length = name === a.answer && !/^the\s/i.test(name) ? canonical.length : normalize(stripArticle(name)).length;
+        if (Math.abs(length - stem.length) > allowance) continue;
+        d = Math.min(d, spellingCost(tokens,name));
       }
-      if (d <= allowance) rank = 3;
+      if (d <= budget(stem)) rank = 3;
     }
-    if (!Number.isFinite(rank) || rank > bestRank || (rank === bestRank && d > bestDistance)) continue;
+    if (!Number.isFinite(rank) || rank > bestRank || (rank === bestRank && d > bestDistance)) return;
     if (rank < bestRank || d < bestDistance) { best.clear(); bestRank = rank; bestDistance = d; }
     const existing = best.get(identity);
     if (!existing || TIERS[a.tier].score < TIERS[existing.tier].score) best.set(identity, a);
   }
   // Group aliases by answer before checking ties. Duplicate aliases must never
   // hide an equally close, different answer farther down the list.
-  return best.size === 1 ? { ...best.values().next().value, correction: bestRank >= 2 } : null;
+  return {
+    consider, allowance, length: stem.length,
+    aliasKeys: () => typoAliasKeys(tokens, budget(stem)),
+    result: () => best.size === 1 ? { ...best.values().next().value, correction: bestRank >= 2 } : null,
+  };
+}
+export function matchAnswer(input, answers, activitiesForInput = activityKeys(input)) {
+  const key = normalize(input);
+  if (!key || key.length > 256) return null;
+  const matcher = createMatcher(input, activitiesForInput);
+  for (const answer of answers) matcher.consider(answer);
+  return matcher.result();
 }
 export function shareText(day, results) {
   const score = results.reduce((s, r) => s + r.score, 0);
