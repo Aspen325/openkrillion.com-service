@@ -41,7 +41,7 @@ test('only the player with a completed seven-round dive can publish',async t=>{
   assert.equal((await listScores(db,0)).entries.length,0);
 });
 
-test('daily and historical scores come from saved answers, with one public entry per run',async t=>{
+test('only first-attempt daily scores come from saved answers, with one public entry per run',async t=>{
   const {db,player,dive,sql}=fixture(t);
   const daily=dive({mode:'daily',date:'live:2026-12-15'});
   sql.prepare('UPDATE answers SET score=100 WHERE run_id=? AND round=4').run(daily.runId);
@@ -49,23 +49,34 @@ test('daily and historical scores come from saved answers, with one public entry
   assert.equal(submissions[0].rank,1);
   assert.equal(submissions[1].status,409);
   const archived=await addScore(db,dive(),player);
-  assert.equal(archived.rank,2);
+  assert.equal(archived.status,403);
   assert.deepEqual((await listScores(db,0)).entries,[
-    {id:submissions[0].id,name:'Test Diver',mode:'daily',edition:'2026-12-15',score:460},
-    {id:archived.id,name:'Test Diver',mode:'historical',edition:'2026-07-16',score:420}
+    {id:submissions[0].id,name:'Test Diver',mode:'daily',edition:'2026-12-15',score:460}
   ]);
 });
 
 test('completed dives paginate in score order and keep practice separate',async t=>{
   const {db,player,dive}=fixture(t);
-  for(let i=0;i<10;i++) await addScore(db,dive({points:85}),player);
-  const low=await addScore(db,dive({date:'live:2026-12-15',points:0}),player);
+  for(let i=0;i<10;i++) await addScore(db,dive({points:85,mode:'daily',date:'live:2026-11-'+(10+i)}),player);
+  const low=await addScore(db,dive({mode:'daily',date:'live:2026-12-15',points:0}),player);
   assert.equal(low.rank,11);
   assert.equal(low.page,1);
   assert.equal((await listScores(db,0)).more,true);
   const last=await listScores(db,low.page);
-  assert.equal(last.entries[0].mode,'practice');
+  assert.equal(last.entries[0].mode,'daily');
   assert.equal(last.entries[0].score,0);
   assert.equal(last.more,false);
   assert.ok((await listScores(db,-1)).error);
+});
+
+test('prior practice disqualifies the same edition and old practice scores stay off the board',async t=>{
+ const {sql,db,player,dive}=fixture(t);
+ const old=dive({points:100});
+ sql.prepare("INSERT INTO verified_scores(run_id,name,score) VALUES(?,'Old',700)").run(old.runId);
+ const retry=dive({mode:'daily',date:'live:2026-07-16'});
+ assert.equal((await addScore(db,retry,player)).status,403);
+ const fresh=dive({mode:'daily',date:'live:2026-07-17'});
+ assert.equal((await addScore(db,fresh,player)).rank,1);
+ assert.equal((await listScores(db,0)).entries.length,1);
+ assert.equal(sql.prepare('SELECT count(*) n FROM verified_scores').get().n,2);
 });

@@ -308,3 +308,13 @@ body[data-phase="intro"] #game:has(#unlock-banner) .intro{max-height:calc(var(--
  body[data-phase="intro"] #unlock-banner .hero-word{font-size:min(14vw,10dvh,74px)}
  #intro .intro-links{padding-inline:6px}
 }
+#intro .intro-links{gap:4px;flex-wrap:wrap}
+#intro #request-btn{color:#83f1da;font:18px VT323,monospace;letter-spacing:0}
+#request-form textarea{display:block;width:100%;resize:vertical;border-radius:6px;padding:10px;background:#061727;border:1px solid #468599;color:#f1fbff;font:16px/1.4 system-ui;margin:12px 0}
+#request-form .muted{font-size:16px}
+#request-status{color:#83f1da;overflow-wrap:anywhere}
+@media(max-width:500px){
+ #intro #request-btn{font-size:15px}
+ #intro .intro-links #guide-link{font-size:11px}
+ #intro #online-count{font-size:11px}
+}

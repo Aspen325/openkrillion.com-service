@@ -1,4 +1,5 @@
-import { listScores, addScore, editionFor } from './leaderboard.mjs';
+import {randomDive} from './dive-history.mjs';
+import { listScores, addScore, editionFor, eligible } from './leaderboard.mjs';
 import { SITE } from './config.mjs';
 import { multiplayer } from './multiplayer.mjs';
 import { party } from './party.mjs';
@@ -100,11 +101,11 @@ async function state(env, run) {
   const results = run.saved ? JSON.parse(run.saved) : (await env.DB.prepare('SELECT round,raw_answer AS rawAnswer,answer,tier,score FROM answers WHERE run_id=? ORDER BY round').bind(run.id).all()).results;
   const puzzle = await puzzleFor(env, run.date);
   let leaderboard = null;
-  if (run.completed && run.next_round===7 && results.length===7 && results.every((a,i)=>a.round===i)) {
+  if (run.mode==='daily' && run.completed && run.next_round===7 && results.length===7 && results.every((a,i)=>a.round===i)) {
     // A leaderboard outage must not prevent the final answer or results from loading.
     try {
-      const posted = await env.DB.prepare('SELECT id FROM verified_scores WHERE run_id=?').bind(run.id).first();
-      leaderboard = {...editionFor(run), posted:!!posted};
+      const entry = await env.DB.prepare(`SELECT s.id FROM runs r LEFT JOIN verified_scores s ON s.run_id=r.id WHERE r.id=? AND ${eligible}`).bind(run.id).first();
+      if(entry)leaderboard = {...editionFor(run), posted:entry.id!=null};
     } catch { console.warn('Leaderboard status unavailable.'); }
   }
   return { ...promptDTO(puzzle), leaderboard, runId: run.id, mode: run.mode, round: run.next_round, roundStart: run.round_start, pausedAt: run.paused_at || null, serverNow: Date.now(), completed: !!run.completed, results, score: results.reduce((s, r) => s + r.score, 0) };
@@ -148,17 +149,16 @@ async function api(request, env, url) {
   }
   if (path.startsWith('/api/party/')) return party(request,env,url,player,{limit,puzzleFor:async (e,excluded=[])=>{
     if(e.HISTORICAL_ARCHIVE==='true'){
-      const available=catalog().filter(x=>!excluded.includes(x.date));
-      const selected=available.length?available[crypto.getRandomValues(new Uint32Array(1))[0]%available.length].date:chooseEdition('random');
+      const selected=await randomDive(e.DB,[player],excluded);
       return historicalPuzzle(selected);
     }
     return puzzleFor(e,date??etDate());
   }});
-  if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:async(e,edition,excluded=[])=>{
+  if (path.startsWith('/api/multiplayer/')) return multiplayer(request,env,url,player,{puzzleFor:async(e,edition,excluded=[],members=[player])=>{
     if(edition==='daily'&&liveEnabled(e))return livePuzzle(e,date);
     if(e.HISTORICAL_ARCHIVE!=='true')return puzzleFor(e,date);
     if(edition==='daily')return puzzleFor(e,date);
-    const selected=chooseEdition('random',excluded);if(!selected)throw Error('Unknown historical edition');
+    const selected=await randomDive(e.DB,members,excluded);if(!selected)throw Error('Unknown historical edition');
     return historicalPuzzle(selected);
   },limit});
   if (request.method === 'GET' && path === '/api/today') {
@@ -212,7 +212,8 @@ async function api(request, env, url) {
     if(!run){
       if(mode==='practice'&&archiveEnabled&&(edition!=='daily'||enabled&&!await livePuzzle(env,date))){
         const todayPuzzle=enabled?await livePuzzle(env,date):await puzzleFor(env,date);
-        const selected=chooseEdition(edition==='daily'?'random':edition||'random',[todayPuzzle?.originalDate].filter(Boolean));
+        const selected=(!edition||edition==='daily'||edition==='random')
+          ?await randomDive(env.DB,[id],[todayPuzzle?.originalDate].filter(Boolean)):chooseEdition(edition);
         if(!selected)return fail('Unknown historical edition.',400);
         runDate='archive:'+selected;
       }
@@ -270,10 +271,20 @@ async function api(request, env, url) {
     return json({ result: { ...result, ...accepted }, state: fresh });
   }
   if (path === '/api/feedback') {
+    if(data.kind==='change'){
+      const text=typeof data.text==='string'?data.text.trim():'';
+      if(!text||text.length>500)return fail('Write a request of 1–500 characters.');
+      const id=player||crypto.randomUUID();
+      const result=await env.DB.prepare(`INSERT INTO feedback(player,date,kind,text,created_at)
+        SELECT ?,?,'change',?,? WHERE (SELECT count(*) FROM feedback WHERE player=? AND date=? AND kind='change')<3`)
+        .bind(id,date,text,Date.now(),id,date).run();
+      if(!result.meta.changes)return fail('You’ve sent three requests today. Try again tomorrow.',429);
+      return json({ok:true},200,player?{}:{'Set-Cookie':`ok_player=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${url.protocol==='https:'?'; Secure':''}`});
+    }
     if (!player) return fail('Play a dive first.',403);
     const text = String(data.text || '').trim().slice(0,1000), kind = data.kind === 'suggestion' ? 'suggestion' : 'rating';
     if (!text) return fail('Please enter a message.');
-    const existing = await env.DB.prepare('SELECT COUNT(*) AS n FROM feedback WHERE player=? AND date=?').bind(player,date).first();
+    const existing = await env.DB.prepare('SELECT COUNT(*) AS n FROM feedback WHERE player=? AND date=? AND kind<>?').bind(player,date,'change').first();
     if (existing.n >= 3) return fail('Thanks — enough feedback for today.',429);
     await env.DB.prepare('INSERT INTO feedback(player,date,kind,text,created_at) VALUES(?,?,?,?,?)').bind(player,date,kind,text,Date.now()).run();
     return json({ ok:true });

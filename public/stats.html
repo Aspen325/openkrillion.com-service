@@ -16,7 +16,7 @@ i{display:block;background:#5de4d0;height:5px;margin:6px 0 14px;border-radius:4p
 <strong>OPENKRILLION / OWNER</strong><h1>Dive statistics</h1>
 <form><input aria-label="Stats password" type="password" autocomplete="current-password" placeholder="Stats password" required><button>View statistics</button></form>
 <p role="status"></p>
-<main hidden><section><h2>Leaderboard feedback</h2><div id="feedback">Loading…</div></section><div id="live">
+<main hidden><section><h2>Change requests</h2><div id="requests">Loading…</div></section><section><h2>Leaderboard feedback</h2><div id="feedback">Loading…</div></section><div id="live">
 <strong>RIGHT NOW</strong> <small id="stamp">Connecting…</small>
 <section id="numbers"></section><section><article><h2>Playing by mode</h2><div id="modes"></div></article>
 <article><h2>Groups playing together</h2><div id="groups"></div></article></section>
@@ -200,14 +200,14 @@ $('#lockRooms').onclick=()=>{stopWatching();
 };
 setInterval(()=>{if(roomKey&&!document.hidden&&!$('#lockRooms').hidden&&!joining)adminRooms()},15000);
 let loading=false,finalResponses;
-async function updateLive(){
- if(!password||loading||document.hidden)return;
- loading=true;
  const get=async(url,headers={})=>{
    const response=await fetch(url,{cache:'no-store',headers,signal:AbortSignal.timeout(8500)});
    if(!response.ok)throw Error('Unavailable');
    return response.json();
  };
+async function updateLive(){
+ if(!password||loading||document.hidden)return;
+ loading=true;
  try{
  const snapshot=await get('/api/metrics?live=1&directory=1'+(finalResponses?'':'&responses=1'),{Authorization:'Bearer '+password}).catch(()=>null);
  const feedback=finalResponses??(snapshot && 'responses' in snapshot?snapshot.responses:await get('/api/metrics?feedback=1',{Authorization:'Bearer '+password}).catch(()=>null));
@@ -262,6 +262,16 @@ async function refresh(){
    const res=await fetch('/api/metrics',{headers:{Authorization:'Bearer '+password},cache:'no-store'});
    if(!res.ok)throw Error(res.status===401?'Check the stats password.':'Statistics unavailable.');
    finalResponses=undefined;rows=await res.json();render();updateLive();$('main').hidden=false;$('form').hidden=true;$('form').style.display='none';
+   const requests=$('#requests');
+   requests.textContent='Loading…';
+   const items=await get('/api/metrics?requests=1',{Authorization:'Bearer '+password}).catch(()=>null);
+   requests.textContent=items?.length?'':items?'No requests yet.':'Requests unavailable.';
+   for(const item of items||[]){
+     const p=document.createElement('p');
+     p.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere';
+     p.textContent=new Date(item.created_at).toLocaleString()+' — '+item.text;
+     requests.append(p);
+   }
    $('p').textContent='Updated '+new Date().toLocaleTimeString();
  }catch(e){$('p').textContent=e.message}
 }

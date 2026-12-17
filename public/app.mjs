@@ -334,3 +334,26 @@ async function updateOnline(){
 setTimeout(updateOnline,1200);
 setInterval(updateOnline,15000);
 document.addEventListener('visibilitychange',updateOnline);
+
+$('request-btn').onclick=()=>{
+ if($('request-form').hidden){
+  $('request-form').hidden=false;
+  $('request-status').textContent='';
+ }
+ openDialog('request-dialog');
+ $('request-text').focus();
+};
+$('request-form').onsubmit=async event=>{
+ event.preventDefault();
+ const send=$('request-send'),input=$('request-text'),status=$('request-status');
+ if(send.disabled)return;
+ const text=input.value.trim();
+ if(!text){status.textContent='Write a request first.';return}
+ send.disabled=input.disabled=true;status.textContent='Sending…';
+ try{
+  await api('feedback',{kind:'change',text});
+  input.value='';$('request-form').hidden=true;
+  status.textContent='Thanks! Your request was sent.';
+ }catch(error){status.textContent=error.message}
+ finally{send.disabled=input.disabled=false}
+};

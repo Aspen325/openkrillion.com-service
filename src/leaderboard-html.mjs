@@ -7,7 +7,7 @@ export const leaderboardHTML = `
   <button id="scores-toggle" aria-haspopup="dialog">${cup} LEADERBOARD</button>
   <aside id="scores-card" aria-labelledby="scores-heading">
     <h2 id="scores-heading">${cup} LEADERBOARD</h2>
-    <p class="scores-caption">Top 5 · Completed dives</p>
+    <p class="scores-caption">Top 5 · First attempts</p>
     <ol id="scores-top" class="score-list"></ol>
     <p id="scores-info" class="scores-note" role="status">Loading scores…</p>
     <button type="button" class="score-link" id="scores-more" aria-haspopup="dialog">View all scores →</button>
@@ -16,7 +16,7 @@ export const leaderboardHTML = `
     <button class="close" data-close aria-label="Close leaderboard">×</button>
     <h2 id="scores-title">Leaderboard</h2>
     <section id="scores-view">
-      <p class="scores-caption">Scores from completed dives</p>
+      <p class="scores-caption">First Daily Dive attempts only · No practice scores</p>
       <p id="scores-status" role="status"></p>
       <ol id="scores-list" class="score-list"></ol>
       <nav id="scores-pages" aria-label="Leaderboard pages" hidden>

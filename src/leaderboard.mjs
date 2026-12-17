@@ -1,5 +1,16 @@
 const size = 10;
 
+// Compare the original seven-question edition, including a daily that used
+// an archived puzzle. A resumed daily is still the same run. Practicing it
+// before finishing disqualifies it, but playing again later does not.
+const edition=alias=>`coalesce((SELECT json_extract(content,'$.originalDate') FROM puzzles WHERE date=${alias}.date),
+  replace(replace(${alias}.date,'live:',''),'archive:',''))`;
+export const eligible=`r.mode='daily' AND r.date NOT LIKE 'archive:%' AND r.completed=1 AND r.next_round=7
+ AND NOT EXISTS (SELECT 1 FROM runs prev WHERE prev.player=r.player AND prev.id<>r.id
+   AND (prev.created_at<r.created_at OR (prev.created_at=r.created_at AND prev.rowid<r.rowid)
+     OR (prev.mode='practice' AND prev.created_at<(SELECT max(created_at) FROM answers WHERE run_id=r.id)))
+   AND ${edition('prev')}=${edition('r')})`;
+
 // Both the public list and the results screen use the server's run key.
 export function editionFor(run) {
   if (run.date.startsWith('archive:')) return {mode:'historical',edition:run.date.slice(8)};
@@ -13,6 +24,7 @@ export async function listScores(db, page) {
   const {results} = await db.prepare(`
     SELECT s.id,s.name,s.score,r.date,r.mode
     FROM verified_scores s JOIN runs r ON r.id=s.run_id
+    WHERE ${eligible}
     ORDER BY s.score DESC,s.id ASC LIMIT ? OFFSET ?
   `).bind(size+1,page*size).all();
   const entries = results.slice(0,size).map(({id,name,score,date,mode}) =>
@@ -39,7 +51,7 @@ export async function addScore(db, data, player) {
     INSERT INTO verified_scores(run_id,name,score)
     SELECT r.id,?,SUM(a.score)
     FROM runs r JOIN answers a ON a.run_id=r.id
-    WHERE r.id=? AND r.player=? AND r.completed=1 AND r.next_round=7
+    WHERE r.id=? AND r.player=? AND ${eligible}
     GROUP BY r.id
     HAVING COUNT(*)=7 AND COUNT(DISTINCT CASE WHEN a.round IN (0,1,2,3,4,5,6) THEN a.round END)=7
     ON CONFLICT(run_id) DO NOTHING RETURNING id,score
@@ -50,10 +62,11 @@ export async function addScore(db, data, player) {
       WHERE r.id=? AND r.player=?
     `).bind(runId,player).first();
     return posted ? {error:'This dive is already on the leaderboard.',status:409}
-      : {error:'Finish all seven rounds on this browser before posting.',status:403};
+      : {error:'Only a completed first Daily Dive attempt without practice can be posted.',status:403};
   }
   const {ahead} = await db.prepare(
-    'SELECT count(*) AS ahead FROM verified_scores WHERE score>? OR (score=? AND id<?)'
+    `SELECT count(*) AS ahead FROM verified_scores s JOIN runs r ON r.id=s.run_id
+      WHERE (s.score>? OR (s.score=? AND s.id<?)) AND ${eligible}`
   ).bind(row.score,row.score,row.id).first();
   return {id:row.id, rank:ahead+1, page:Math.floor(ahead/size)};
 }

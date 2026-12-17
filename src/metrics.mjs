@@ -72,6 +72,10 @@ export async function metrics(req, db, key) {
     const expected = Buffer.from('Bearer '+key);
     if(!key || token.length!==expected.length || !timingSafeEqual(token,expected)) return reply(401);
     const params=new URL(req.url).searchParams;
+    if(params.has('requests')){
+      const {results}=await db.prepare("SELECT text,created_at FROM feedback WHERE kind='change' ORDER BY id DESC LIMIT 100").all();
+      return reply(200,results);
+    }
     if(params.has('feedback'))return reply(200,await feedback(db));
     if(params.has('live')){
       if(!params.has('directory'))return reply(200,await live(db));

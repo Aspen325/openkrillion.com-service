@@ -1,3 +1,4 @@
+import {rememberGroup} from './dive-history.mjs';
 import {roomRead} from './room-reads.mjs';
 import { TIERS, ROUND_MS, PREVIEW_MS } from '../public/rules.mjs';
 import { checkAnswer } from './archive.mjs';
@@ -94,7 +95,8 @@ async function vote(env,initial,player,data,now,puzzleFor){
     const args=[code,room.starts_at,room.puzzle];
     if(room.expires_at<=now()+5000+7*SLOT_MS)return fail('Start a new room for another dive.',409);
     if(n>=2&&votes.size===n){
-      const next=await puzzleFor(env,'random',[puzzle.originalDate||puzzle.date]);
+      const members=env.HISTORICAL_ARCHIVE==='true'?(await db.prepare('SELECT player FROM mp_members WHERE code=?').bind(code).all()).results.map(m=>m.player):[];
+      const next=await puzzleFor(env,'random',[puzzle.originalDate||puzzle.date],members);
       if(!next)return fail('No new dive available. Try again.',503);
       const start=now()+5000;
       if(room.expires_at<=start+7*SLOT_MS)return fail('This room is expiring.',409);
@@ -104,6 +106,7 @@ async function vote(env,initial,player,data,now,puzzleFor){
         db.prepare('UPDATE mp_rooms SET puzzle=?,starts_at=? WHERE '+guard).bind(fresh,start,...args)
       ]);
       if(!updated.meta.changes)continue;
+      if(members.length)await rememberGroup(db,members,next.originalDate);
     }else{
       const updated=await db.prepare('UPDATE mp_rooms SET puzzle=? WHERE '+guard)
         .bind(JSON.stringify({...puzzle,mpVotes:[...votes]}),...args).run();
@@ -261,7 +264,9 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
   if(path==='/api/multiplayer/create'){
     if(!name)return fail('Enter a display name.');
     const selection=data.edition==='daily'?'daily':'random';
-    const puzzle=await puzzleFor(env,selection);
+    // Defer the random draw until the roster is known.
+    const puzzle=selection==='random'&&env.HISTORICAL_ARCHIVE==='true'
+      ?{pendingDraw:true,source:'Random historical dive'}:await puzzleFor(env,selection);
     if(!puzzle)return fail('Today’s Daily Dive is pending. Choose random historical practice.',409);
     const created=now();await cleanup(db,created);
     // Room-specific snapshot prevents a midnight refresh from changing questions mid-game.
@@ -294,10 +299,20 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
   if(path==='/api/multiplayer/rematch')return vote(env,room,player,data,now,puzzleFor);
   if(path==='/api/multiplayer/start'){
     if(room.host!==player)return fail('Only the host can start.',403);
+    let draw={};
+    if(room.starts_at===null&&JSON.parse(room.puzzle).pendingDraw){
+      const members=(await db.prepare('SELECT player FROM mp_members WHERE code=?').bind(code).all()).results.map(m=>m.player);
+      if(members.length<2)return fail('At least two players are needed.',409);
+      const selected=await puzzleFor(env,'random',[],members);
+      if(!selected)return fail('No dive available. Try again.',503);
+      draw={...selected,pendingDraw:null};
+    }
     const start=now()+5000;
-    await db.prepare('UPDATE mp_rooms SET starts_at=? WHERE code=? AND host=? AND starts_at IS NULL AND expires_at>? AND (SELECT COUNT(*) FROM mp_members WHERE code=?)>=2').bind(start,code,player,start+7*SLOT_MS,code).run();
+    // Merge the draw into the latest row so concurrent messages survive.
+    const started=await db.prepare('UPDATE mp_rooms SET starts_at=?,puzzle=json_patch(puzzle,?) WHERE code=? AND host=? AND starts_at IS NULL AND expires_at>? AND (SELECT COUNT(*) FROM mp_members WHERE code=?)>=2').bind(start,JSON.stringify(draw),code,player,start+7*SLOT_MS,code).run();
     wake(db,code);
     const fresh=await readSnapshot(db,code);
+    if(started.meta.changes&&env.HISTORICAL_ARCHIVE==='true')await rememberGroup(db,JSON.parse(fresh.roster).map(m=>m[1]),JSON.parse(fresh.puzzle).originalDate);
     if(fresh.starts_at===null)return fail('At least two players are needed, or the room is expiring.',409);
     return json(await snapshot(db,fresh,player,now()));
   }
