@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {readControl,requestRefresh} from '../src/site-control.mjs';
 import {roomAdmin} from '../src/room-admin.mjs';
+import {bannerConfig} from '../public/site-banner.mjs';
 
 test('only confirmed same-origin admin requests advance the refresh generation',async()=>{
  const sql=new DatabaseSync(':memory:');
@@ -26,7 +27,9 @@ test('only confirmed same-origin admin requests advance the refresh generation',
  assert.equal((await send()).status,200);
  const {generation,banner}=await read();
  assert.ok(generation>0);
- assert.ok(banner.messages.length>=8);
+ assert.deepEqual(banner,bannerConfig);
+ assert.ok(banner.messages.length>0);
+ assert.ok(banner.messages.every(message=>typeof message==='string' && message.trim().length>0));
  assert.equal((await send()).status,429);
  assert.equal(await requestRefresh(db,generation+30000),true);
  sql.close();
