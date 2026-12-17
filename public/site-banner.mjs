@@ -1,14 +1,10 @@
 const messages = [
-  'bring back lumpyoctopus777',
   'coopbears is one in a krillion ❤️',
-  'for $20, ask Timmy Walters how Milo is doing',
-  'Niko Niko Nikolai',
   'finals suck, play krillion instead',
-  'fun fact: nobody in Barrington high school has ever scored higher than 480 on krillion',
   'OpenKrillion is also available at openkrillion2.vercel.app (in case this one goes away)',
-  'portal 2 is the best game oat',
   'if every bhs student gave me 18 cents, I could run this for free for a year',
-  'the secret code is ‘cbass’',
+  'It’s snowing',
+  'The cake was a lie',
 ];
 const pinnedMessage = null;
 const interval = 10 * 60 * 1000;
