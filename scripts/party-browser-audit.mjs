@@ -2,6 +2,7 @@ import {chromium} from 'playwright';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
+import {bannerConfig} from '../public/site-banner.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 const base=(process.argv[2]||'http://localhost:3051').replace(/\/$/,'');
 const out='output/playwright/party';await mkdir(out,{recursive:true});
@@ -39,7 +40,7 @@ try{
    await phone.reload();
  }
  const seen = new Set();
- for (let slot=0; slot<60; slot++) {
+ for (let slot=0; slot<bannerConfig.messages.length; slot++) {
    const message = await greeting.textContent();
    if(slot>0&&message===[...seen][0])break;
    assert.ok(message && !seen.has(message));
@@ -48,7 +49,7 @@ try{
    assert.equal(await greeting.textContent(),message);
    await phone.clock.fastForward(1);
  }
- assert.ok(seen.size>=8,'all eight messages must appear before the cycle repeats');
+ assert.deepEqual(seen,new Set(bannerConfig.messages),'all configured messages must appear before the cycle repeats');
  assert.equal(await greeting.textContent(),[...seen][0]);
  await phone.clock.fastForward(50*60000);
  await phone.clock.resume();
