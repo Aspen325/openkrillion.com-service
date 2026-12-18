@@ -1,7 +1,7 @@
 const messages = [
   'autocorrect has been improved (you’re welcome Bennett)',
   'The cake was a lie',
-  'It’s snowing',
+  'where did the snow go?',
   'coopbears is one in a krillion ❤️',
   'how many people got in a crash today',
   'if every bhs student gave me 18 cents, I could run this for free for a year',
