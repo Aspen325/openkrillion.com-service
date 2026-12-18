@@ -322,6 +322,22 @@ body[data-phase="intro"] #game:has(#unlock-banner) .intro{max-height:calc(var(--
 .menu-nav .how-to[open] summary::before{content:'▾ '}
 .menu-nav .how-to ul{margin:8px 0;padding-left:20px;line-height:1.35;font-size:19px;color:#c8e3f5}
 
+#studio-notice:not([hidden]){
+  display:flex;align-items:center;gap:8px;padding:6px 6px 6px 10px;
+  background:#0b1b2ef5;border:1px solid #c49240;box-shadow:0 3px #050a14
+}
+#studio-notice img{image-rendering:pixelated}
+#studio-notice a{
+  flex:1;color:var(--gold);text-align:center;text-wrap:balance;
+  font:clamp(19px,4vw,24px)/1 VT323,monospace;text-decoration:none
+}
+#studio-notice a:is(:hover,:focus-visible){text-decoration:underline}
+#studio-notice button{
+  flex:none;width:36px;height:36px;background:#102640;border:1px solid #41607a;
+  color:var(--foam);font:26px/1 VT323,monospace
+}
+#studio-notice button:hover{color:var(--cyan);border-color:currentColor}
+
 .studio-actions{display:none}
 body[data-phase="intro"] .studio-actions{
   display:grid;gap:7px;position:absolute;z-index:14;right:18px;
@@ -332,19 +348,23 @@ body[data-phase="intro"] .studio-actions{
   box-shadow:0 3px #050a14;color:var(--cyan);text-decoration:none;
   text-align:center;font:21px/1 VT323,monospace;letter-spacing:.04em
 }
-#player-games-btn{color:var(--gold);border-color:#947344}
+#player-games-btn{
+  font-size:29px;padding:14px 18px;color:var(--gold);
+  border:2px solid #c49240;box-shadow:0 3px #050a14,inset 0 -3px #49351d
+}
 .studio-link:is(:hover,:focus-visible),#player-games-btn:is(:hover,:focus-visible){
   border-color:currentColor;background:#142f49;color:#fff
 }
-@media(max-width:1080px){
+@media(max-width:1240px){
   body[data-phase="intro"] #game:has(#unlock-banner) .intro{
-    --studio-space:calc(114px + env(safe-area-inset-bottom,0px));
+    --studio-space:calc(130px + env(safe-area-inset-bottom,0px));
     bottom:var(--studio-space);
     /* Use the stage height so a wrapping site banner also reduces the space. */
     max-height:calc(100% - var(--studio-space) - clamp(84px,15dvh,190px) - min(14vw,11dvh,110px) - 30px)
   }
   body[data-phase="intro"] .studio-actions{right:12px}
-  .studio-actions .studio-link,#player-games-btn{padding:7px 10px;font-size:19px}
+  .studio-actions .studio-link{padding:7px 10px;font-size:19px}
+  #player-games-btn{font-size:min(24px,8vw);padding:11px 14px}
   body[data-phase="intro"] .guide-toggle{bottom:calc(8px + env(safe-area-inset-bottom,0px))}
 }
 @media(max-width:699px) and (min-height:481px) and (max-height:650px){
@@ -355,7 +375,7 @@ body[data-phase="intro"] .studio-actions{
   }
   #intro .intro-meta nav>button{min-height:40px}
 }
-@media(max-width:1080px) and (max-height:480px){
+@media(max-width:1240px) and (max-height:480px){
   body[data-phase="intro"] #game:has(#unlock-banner) .intro{max-height:calc(100% - var(--studio-space) - 62px)}
 }
 #player-games-dialog{max-width:510px;text-align:center;border-top-color:var(--cyan)}

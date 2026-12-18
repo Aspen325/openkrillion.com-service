@@ -15,6 +15,15 @@ async function gameContext(options){
   return context;
 }
 async function checkHome(page, size){
+  const notice=page.locator('#studio-notice');
+  assert.ok(await notice.isVisible());
+  assert.equal(await notice.locator('a').innerText(),'Go make some of your own krillions for other people to play!');
+  assert.equal(await notice.locator('a').getAttribute('href'),await page.locator('.studio-actions a').getAttribute('href'));
+  await notice.locator('button').click();
+  assert.ok(await notice.isHidden());
+  await page.reload();
+  await page.waitForFunction(()=>window.render_game_to_text);
+  assert.ok(await notice.isHidden());
   assert.equal(await page.locator('#intro .how-to').count(),0);
   await page.locator('#menu-btn').click();
   await page.locator('#menu-dialog .how-to summary').click();
@@ -23,6 +32,7 @@ async function checkHome(page, size){
   const games=page.locator('#player-games-btn'), studio=page.locator('.studio-actions .studio-link');
   const top=await games.boundingBox(), bottom=await studio.boundingBox();
   assert.ok(top.y+top.height<=bottom.y);
+  assert.ok(top.height>=50 && top.height>bottom.height);
   await games.click();
   assert.equal(await page.locator('#construction-banner').innerText(),"under construction, create a dive and it'll appear here");
   assert.equal(await page.locator('#player-games-dialog a').getAttribute('href'),await studio.getAttribute('href'));
