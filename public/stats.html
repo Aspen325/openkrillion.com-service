@@ -9,6 +9,7 @@ form,nav{display:flex;flex-wrap:wrap;gap:10px}input,select,button{font:inherit;b
 button{background:#65efdc;color:#052440;font-weight:bold;cursor:pointer}p,small{color:#a9bfd7}section{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));gap:16px;margin:18px 0}
 article{background:#0b203b;border:1px solid #1b3957;border-radius:16px;padding:20px}h2{font-size:17px;margin:0 0 16px}b{font-size:34px;display:block}div.row{display:flex;justify-content:space-between;gap:8px}
 i{display:block;background:#5de4d0;height:5px;margin:6px 0 14px;border-radius:4px}article:first-child i{background:#71adff}
+#numbers{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
 #live{margin:24px 0 32px}#live section{margin:12px 0}#live h2{margin-bottom:6px}
 #live a{color:#65efdc;font-weight:bold}#live .row{border-top:1px solid #24415b;padding:9px 0}
 #live b{color:#65efdc}#live small{display:block}#stamp{color:#a8cff3}
@@ -22,7 +23,7 @@ i{display:block;background:#5de4d0;height:5px;margin:6px 0 14px;border-radius:4p
 <article><h2>Groups playing together</h2><div id="groups"></div></article></section>
 <article><h2>Open Puffer Party lobbies</h2><div id="rooms"></div>
 <small>Open a public lobby, enter your nickname and press Join. Rated, private, full and in-progress games are excluded.</small></article>
-<small>Estimates from visible game tabs seen in the last 50 seconds. One slot per browser. Opt-outs and older tabs can reduce counts. The public lobby list uses the game’s own roster.</small>
+<small>Online now includes everyone playing, waiting, browsing, paused or viewing results. Estimates from visible game tabs seen in the last 50 seconds. One slot per browser. Opt-outs and older tabs can reduce counts. The public lobby list uses the game’s own roster.</small>
 </div>
 <article><h2>Multiplayer rosters · Admin</h2>
 <small>Join an open seat as OpenKrillion Admin. Other players will see you in the roster. Names show registered seats, including players who may have disconnected.</small>
@@ -226,12 +227,13 @@ async function updateLive(){
  for(const id of ['numbers','modes','groups','rooms'])$('#'+id).replaceChildren();
  if(activity){
    const data=activity;
+   const online=data.reduce((sum,row)=>sum+row.n,0);
    const count=mode=>data.filter(r=>r.mode===mode).reduce((s,r)=>s+r.n,0);
    const modes=['Daily','Historical','Practice','Party','Multiplayer'];
    const playing=modes.reduce((s,m)=>s+count(m),0);
    const together=data.filter(r=>['Party','Multiplayer'].includes(r.mode)&&r.n>=2);
    const waiting=count('Party lobby')+count('Multiplayer lobby');
-   for(const [label,value] of [['Playing now',playing],['Playing in groups',together.reduce((s,r)=>s+r.n,0)],['Waiting in rooms',waiting]]){
+   for(const [label,value] of [['Online now',online],['Playing now',playing],['Playing in groups',together.reduce((s,r)=>s+r.n,0)],['Waiting in rooms',waiting]]){
      node(node($('#numbers'),'article',label),'b',value);
    }
    for(const mode of modes)pair($('#modes'),mode==='Party'?'Puffer Party':mode==='Daily'?'Daily Dive':mode,count(mode));

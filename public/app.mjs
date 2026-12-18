@@ -125,7 +125,7 @@ async function resumeDive(restore=false){if(!restore)window.okMetric?.('Feature:
 function returnToMenu(){window.okMetric?.('Feature:Menu');
  const previousHome=homePending,pending=gameRequest,pausePending=dialogPausePending,resuming=resumePending,snapshot=game,version=++flowVersion;
  cancelPresentation();busy=false;paused=true;autoSent=false;
- setPhase('intro');checkDaily();scene.fx=null;scene.roundIndex=0;scene.setDepth(0);scene.particles=[];
+ setPhase('intro');updateOnline();checkDaily();scene.fx=null;scene.roundIndex=0;scene.setDepth(0);scene.particles=[];
  delete document.body.dataset.tier;document.body.classList.remove('timer-hot');
  $('answer').blur();$('answer-status').textContent='';$('start-btn').disabled=false;
  $('guide').open=false;document.querySelectorAll('dialog[open]').forEach(d=>d.close());
@@ -338,7 +338,7 @@ async function updateOnline(){
  }catch{onlineCount.hidden=true}
 }
 setTimeout(updateOnline,1200);
-setInterval(updateOnline,15000);
+setInterval(updateOnline,10000);
 document.addEventListener('visibilitychange',updateOnline);
 
 $('request-btn').onclick=()=>{

@@ -11,7 +11,7 @@ const local=base.includes('localhost');
 async function gameContext(options){
   const context=await browser.newContext(options);
   // Wrangler doesn't serve the Vercel metrics route used by the home screen.
-  if(local)await context.route('**/api/metrics?*',route=>route.fulfill({json:{online:1,generation:0}}));
+  if(local)await context.route('**/api/metrics?*',route=>route.fulfill({json:{online:10,generation:0}}));
   return context;
 }
 async function checkHome(page, size){
@@ -45,6 +45,22 @@ try{
   await page.goto(base+'/?test=1');await page.waitForFunction(()=>window.render_game_to_text);await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(400);
   await page.screenshot({path:output+'/desktop-home.png'});
   await checkHome(page,'desktop');
+  if(local){
+    await page.getByText('10 online',{exact:true}).waitFor();
+    const activity=[{mode:'Party',n:2},{mode:'Daily',n:1},{mode:'Party lobby',n:2},
+      {mode:'Browsing',n:3},{mode:'Paused',n:1},{mode:'Results',n:1}];
+    const stats=await context.newPage();
+    await stats.route('**/api/metrics*',route=>route.fulfill({json:
+      new URL(route.request().url()).searchParams.has('live')
+        ?{activity,directory:{rooms:[]},responses:[]}:[]}));
+    await stats.goto(base+'/stats.html');
+    await stats.getByLabel('Stats password').fill('local-test');
+    await stats.getByText('View statistics',{exact:true}).click();
+    await stats.locator('#numbers b').first().waitFor();
+    assert.deepEqual(await stats.locator('#numbers article').allTextContents(),
+      ['Online now10','Playing now3','Playing in groups2','Waiting in rooms2']);
+    await stats.close();
+  }
   assert.equal(await page.locator('#guide').getAttribute('open'),null);
   await page.locator('#guide-link').click();assert.ok(await page.locator('.guide-sheet').isVisible());
   const links=await page.locator('.ai-links a').evaluateAll(as=>as.map(a=>({href:a.href,target:a.target,rel:a.rel})));assert.equal(links.length,5);assert.equal(new Set(links.map(a=>new URL(a.href).searchParams.get('q'))).size,1);assert.ok(links.every(a=>a.target==='_blank'&&a.rel.includes('nofollow')));
