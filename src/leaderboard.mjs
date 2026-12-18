@@ -1,4 +1,6 @@
 const size = 10;
+export const shameThreshold = 600;
+const scoreFilter = shame => shame ? 's.score >= ?' : 's.score < ?';
 
 // Compare the original seven-question edition, including a daily that used
 // an archived puzzle. A resumed daily is still the same run. Practicing it
@@ -17,16 +19,16 @@ export function editionFor(run) {
   return {mode:run.mode,edition:run.date.replace(/^live:/,'')};
 }
 
-export async function listScores(db, page) {
+export async function listScores(db, page, shame=false) {
   if (!Number.isSafeInteger(page) || page < 0 || !Number.isSafeInteger(page * size)) {
     return {error:'Invalid leaderboard page.'};
   }
   const {results} = await db.prepare(`
     SELECT s.id,s.name,s.score,r.date,r.mode
     FROM verified_scores s JOIN runs r ON r.id=s.run_id
-    WHERE ${eligible}
+    WHERE ${scoreFilter(shame)} AND ${eligible}
     ORDER BY s.score DESC,s.id ASC LIMIT ? OFFSET ?
-  `).bind(size+1,page*size).all();
+  `).bind(shameThreshold,size+1,page*size).all();
   const entries = results.slice(0,size).map(({id,name,score,date,mode}) =>
     ({id,name,score,...editionFor({date,mode})}));
   return {entries, more:results.length>size, offset:page*size};
@@ -64,9 +66,10 @@ export async function addScore(db, data, player) {
     return posted ? {error:'This dive is already on the leaderboard.',status:409}
       : {error:'Only a completed first Daily Dive attempt without practice can be posted.',status:403};
   }
+  const shame = row.score >= shameThreshold;
   const {ahead} = await db.prepare(
     `SELECT count(*) AS ahead FROM verified_scores s JOIN runs r ON r.id=s.run_id
-      WHERE (s.score>? OR (s.score=? AND s.id<?)) AND ${eligible}`
-  ).bind(row.score,row.score,row.id).first();
-  return {id:row.id, rank:ahead+1, page:Math.floor(ahead/size)};
+      WHERE ${scoreFilter(shame)} AND (s.score>? OR (s.score=? AND s.id<?)) AND ${eligible}`
+  ).bind(shameThreshold,row.score,row.score,row.id).first();
+  return {id:row.id, shame, rank:shame ? null : ahead+1, page:Math.floor(ahead/size)};
 }

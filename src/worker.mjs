@@ -136,7 +136,7 @@ async function api(request, env, url) {
   const path = url.pathname, player = playerId(request);
   const date = path.endsWith('/status') ? null : etDate();
   if (request.method === 'GET' && path === '/api/leaderboard') {
-    const board = await listScores(env.DB, Number(url.searchParams.get('page') || 0));
+    const board = await listScores(env.DB, Number(url.searchParams.get('page') || 0), url.searchParams.get('section')==='shame');
     return json(board, board.error ? 400 : 200);
   }
   if(request.method==='GET'&&path==='/api/archive'){

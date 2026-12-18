@@ -61,7 +61,8 @@ test('seven rounds are scored on server; retries cannot duplicate points; other 
   assert.equal(game.leaderboard.posted,false);
   const post=await s.call('/api/leaderboard',{runId:id,name:'Test diver'});
   assert.equal(post.status,201);
-  const list=await s.call('/api/leaderboard');
+  assert.deepEqual((await s.call('/api/leaderboard')).body.entries,[]);
+  const list=await s.call('/api/leaderboard?section=shame');
   assert.equal(list.body.entries[0].score,game.score);
   assert.equal((await s.call('/api/state?run='+id)).body.leaderboard.posted,true);
   const same=await s.call('/api/start',{});assert.equal(same.body.runId,id);

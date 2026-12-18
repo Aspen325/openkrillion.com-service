@@ -80,3 +80,16 @@ test('prior practice disqualifies the same edition and old practice scores stay 
  assert.equal((await listScores(db,0)).entries.length,1);
  assert.equal(sql.prepare('SELECT count(*) n FROM verified_scores').get().n,2);
 });
+
+test('600 and above go to the Hall of Shame without affecting ranks',async t=>{
+  const {sql,db,player,dive}=fixture(t);
+  for (const score of [700,600,595]) {
+    const entry=dive({mode:'daily',date:'live:2026-12-'+(score===700 ? 10 : score===600 ? 11 : 12),points:score===595 ? 85 : 100});
+    if (score===600) sql.prepare('UPDATE answers SET score=0 WHERE run_id=? AND round=6').run(entry.runId);
+    const posted=await addScore(db,entry,player);
+    assert.equal(posted.shame,score>=600);
+    assert.equal(posted.rank,score>=600 ? null : 1);
+  }
+  assert.deepEqual((await listScores(db,0)).entries.map(e=>e.score),[595]);
+  assert.deepEqual((await listScores(db,0,true)).entries.map(e=>e.score),[700,600]);
+});
