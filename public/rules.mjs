@@ -153,8 +153,6 @@ const words = value => stripArticle(value).split(/[\s-]+/).map(normalize).filter
 const budgets = [0, 3, 5, 7];
 const budget = key => key.length === 4 ? 2 : budgets[typoAllowance(key)];
 
-// A near miss can prompt a retry, but must never become a scoring candidate.
-const HINT = Symbol('check spelling');
 function spellingCost(input, name, indirect = false) {
   const target = words(name);
   // Missing spaces plus a typo. Restore only known, equal-length boundaries.
@@ -178,22 +176,17 @@ function spellingCost(input, name, indirect = false) {
     const limit = Math.min(budget(a), budget(b));
     if (Math.abs(a.length-b.length) * 2 > limit) return Infinity;
     let cost = distance(a,b,limit,true);
-    // A single interior misspelling in a long word (e.g. chocolote)
-    // can be an unambiguous suggestion even when the keys aren't adjacent.
-    // Preserve both ends of the word, and the existing confirmation/tie rules.
-    if (cost > limit && a.length >= 7 && a.length === b.length && limit >= 3
+    // Allow a distant key (including the last letter) when most of a long
+    // word is intact. Two ordinary edits need a longer word and both ends.
+    if (cost > limit && a.length >= 7 && a.length === b.length
+        && a.slice(0,2) === b.slice(0,2) && distance(a,b,1) === 1) cost = 3;
+    if (cost > limit && Math.min(a.length,b.length) >= 10
         && a.slice(0,2) === b.slice(0,2) && a.slice(-2) === b.slice(-2)
-        && distance(a,b,1) === 1) cost = 3;
-    if (cost > limit) {
-      // Keep uncertain substitutions and partial spellings editable. Require
-      // the same opening and enough evidence in the word itself.
-      const edits = Math.min(a.length,b.length) >= 9 ? 2 : 1;
-      if (a.length < 5 || a[0] !== b[0] || distance(a,b,edits) > edits) return Infinity;
-      total = HINT;
-    } else if (indirect && a[0] !== b[0] && !(a[0] === b[1] && a[1] === b[0])) {
-      // A changed initial on a secondary name can identify a different thing.
-      total = HINT;
-    } else if (total !== HINT) total += cost;
+        && distance(a,b,2) <= 2) cost = 5;
+    if (cost > limit) return Infinity;
+    // A changed initial on a secondary name can identify a different thing.
+    if (indirect && a[0] !== b[0] && !(a[0] === b[1] && a[1] === b[0])) return Infinity;
+    total += cost;
   }
   return total;
 }
@@ -210,7 +203,7 @@ function typoAliasKeys(tokens, scoped, equivalents) {
   return [...keys];
 }
 
-export function createMatcher(input, activitiesForInput = activityKeys(input), { scoped, categorySuffixes = [], onNearMiss } = {}) {
+export function createMatcher(input, activitiesForInput = activityKeys(input), { scoped, categorySuffixes = [] } = {}) {
   const key = normalize(input);
   const equivalents = new Set(answerKeys(input));
   const tokens = words(input), stem = normalize(stripArticle(input));
@@ -233,7 +226,7 @@ export function createMatcher(input, activitiesForInput = activityKeys(input), {
       && suffix.every((part,i) => parts[parts.length-suffix.length+i] === part))
       .map(suffix => parts.slice(0,-suffix.length).join(' '));
   }
-  let bestRank = Infinity, bestDistance = Infinity, nearMiss = false;
+  let bestRank = Infinity, bestDistance = Infinity;
   const best = new Map();
   // Streaming keeps historical lists with hundreds of thousands of entries bounded.
   function consider(a) {
@@ -257,8 +250,7 @@ export function createMatcher(input, activitiesForInput = activityKeys(input), {
         const length = /^the\s/i.test(name) ? normalize(stripArticle(name)).length : form.length;
         if (Math.abs(length - stem.length) > allowance) continue;
         const cost = spellingCost(tokens, name, form !== canonical);
-        if (cost === HINT) nearMiss = true;
-        else d = Math.min(d, cost);
+        d = Math.min(d, cost);
       }
       if (d <= budget(stem)) rank = 3;
     }
@@ -275,7 +267,6 @@ export function createMatcher(input, activitiesForInput = activityKeys(input), {
     hasExactOrActivity: () => bestRank <= 2,
     result() {
       if (best.size === 1) return { ...best.values().next().value, correction: bestRank >= 2 };
-      if (nearMiss || best.size > 1) onNearMiss?.();
       return null;
     },
   };

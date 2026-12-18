@@ -7,7 +7,7 @@ import {bindBuddyUnlock} from './buddy-unlock.mjs?v=buddy-fix-2';
 const $=id=>document.getElementById(id),sound=new Sound();
 const buddies=new Set(['krill','krill-gold','schooler','rare','deepcut','evil']);
 const buddySrc=p=>'/assets/'+(buddies.has(p.buddy)?p.buddy:'krill')+'.svg';
-let room=null,busy=false,polling=false,timer=null,lastVersion=-1,turnKey=null,confirmation=null,ringKey='',usedKey='',rosterKey='',finishKey='',fishPosition=null;
+let room=null,busy=false,polling=false,timer=null,lastVersion=-1,turnKey=null,ringKey='',usedKey='',rosterKey='',finishKey='',fishPosition=null;
 try{$('name').value=localStorage.getItem('ok:mp-name')||'';const settings=JSON.parse(localStorage.getItem('ok:settings')||'{}');sound.mute(!!settings.muted);$('buddy').value=settings.buddy||'krill';if(!$('buddy').value)$('buddy').value='krill'}catch{}
 $('code').value=(new URLSearchParams(location.search).get('room')||'').toUpperCase().slice(0,8);
 const error=message=>$('error').textContent=message||'';
@@ -119,7 +119,7 @@ function show(next){
  $('room-visibility').textContent=room.rated?'RATED':room.visibility.toUpperCase();$('room-phase').textContent=room.phase==='lobby'?'LOBBY':room.phase==='finished'?'FINISHED':room.phase==='pop'?'POP!':'IN PLAY';$('ready-label').textContent=room.phase==='lobby'?'READY':'AFLOAT';$('ready-count').textContent=(room.phase==='lobby'?room.players.length:room.players.filter(p=>p.hearts>0).length)+'/'+(room.phase==='lobby'?room.capacity:room.players.length);$('alive-count').textContent=room.players.length;$('tab-answers').hidden=room.phase==='lobby';if(room.phase==='lobby'&&sidebar==='answers')setSidebar('players');renderChat();$('answer-form').hidden=room.phase==='lobby'||room.phase==='finished';drawRing();if(room.phase==='lobby'){$('fish').classList.remove('pop');$('fish').style.setProperty('--inflate','1');$('fish-label').textContent='Z z z';$('last').textContent='';$('end').hidden=true;}
  $('start').hidden=!room.host||room.quick;$('copy').hidden=room.rated;$('lobby-note').textContent=room.quick?(room.rated?'Rated · ':'Quick Play · ')+room.players.length+' / '+room.capacity+' divers · starts automatically when full.':(room.visibility==='public'?'Public room · ':'Private room · ')+'Host can start with two or more players ('+room.players.length+'/'+room.capacity+').';const roster=JSON.stringify([room.phase==='lobby',room.players]);if(roster!==rosterKey){rosterKey=roster;$('lobby-members').replaceChildren(...room.players.map(p=>{const el=document.createElement('div');el.className='party-player-row'+(p.hearts===0?' out':'');const img=document.createElement('img');img.src=buddySrc(p);img.alt='';const label=document.createElement('span');label.textContent=p.name+(p.host?' · HOST':'')+(p.me?' · YOU':'');const count=document.createElement('b');count.textContent=room.phase==='lobby'?'READY':'♥ '+p.hearts;el.append(img,label,count);return el}));}
  if(room.phase!=='lobby'){
-  const key=room.code+':'+room.turnId;if(key!==turnKey){turnKey=key;confirmation=null;$('answer').value='';$('submit').textContent='PASS →';$('note').textContent='';if(ownTurn()&&document.activeElement!==$('chat-message'))requestAnimationFrame(()=>focusAnswer($('answer')));else if(document.activeElement===$('answer'))$('answer').blur()}
+  const key=room.code+':'+room.turnId;if(key!==turnKey){turnKey=key;$('answer').value='';$('submit').textContent='PASS →';$('note').textContent='';if(ownTurn()&&document.activeElement!==$('chat-message'))requestAnimationFrame(()=>focusAnswer($('answer')));else if(document.activeElement===$('answer'))$('answer').blur()}
   $('category').textContent='CATEGORY '+(room.category+1);$('prompt').textContent=room.prompt;
   $('turn-status').textContent=room.phase==='finished'?'MATCH COMPLETE':room.phase==='pop'?'POP!':ownTurn()?'YOUR TURN — PASS IT!':room.players[room.turn].name+' has the puffer';
   drawRing();$('fish').style.setProperty('--inflate',String(1+room.tension*.55));$('fish').style.setProperty('--pulse',String(Math.max(.32,1.2-room.tension*.8))+'s');$('fish').style.setProperty('--worry',String(room.tension));$('fish').classList.toggle('pop',room.phase==='pop'||room.phase==='finished');
@@ -245,14 +245,13 @@ $('answer-form').onsubmit=async e=>{
  e.preventDefault();if(!ownTurn()||busy)return;const answer=$('answer').value.trim();if(!answer)return;
  busy=true;controls();const token=room.turnId;
  try{
-  const r=await api('answer',{code:room.code,turnId:token,answer,confirm:confirmation===answer});
+  const r=await api('answer',{code:room.code,turnId:token,answer});
   if(room.turnId!==token)return;
   if(r.state){show(r.state);sound.event('submit')}
-  else if(r.correction){confirmation=r.correction;$('answer').value=r.correction;$('submit').textContent='CONFIRM';$('note').textContent='Did you mean '+r.correction+'?'}
-  else if(r.rejected){confirmation=null;$('submit').textContent='PASS →';$('note').textContent=r.message;sound.event('reject')}
+  else if(r.rejected){$('submit').textContent='PASS →';$('note').textContent=r.message;sound.event('reject')}
  }catch(e){$('note').textContent=e.message}finally{busy=false;controls();schedule(100)}
 };
-$('answer').oninput=()=>{if($('answer').value!==confirmation){confirmation=null;$('submit').textContent='PASS →';$('note').textContent=''}controls()};
+$('answer').oninput=()=>{$('note').textContent='';controls()};
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('copy').textContent='COPIED'}catch{error('Share room code '+room.code)}};
 
 // A reload with the same browser identity reconnects rather than creating a new seat.

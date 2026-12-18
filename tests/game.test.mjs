@@ -50,7 +50,6 @@ test('reference import validates date, question identity and tier whitelist',()=
 });
 test('seven rounds are scored on server; retries cannot duplicate points; other browsers cannot read the run',async()=>{
   const s=service();let{body:game}=await s.call('/api/start',{});const id=game.runId;
-  const correction=await s.call('/api/answer',{runId:id,round:0,answer:'mashed potates'});assert.equal(correction.body.correction,'Mashed potatoes');
   const rejected=await s.call('/api/answer',{runId:id,round:0,answer:'zzzzzzzzzz'});assert.equal(rejected.body.rejected,true);
   for(let i=0;i<7;i++){
     const answer=DEMO.prompts[i].answers.find(a=>a.tier==='krillion').answer;
@@ -120,13 +119,26 @@ test('public docs GET and HEAD are readable UTF-8 and not SPA HTML',async()=>{
   const s=service();for(const path of Object.keys(documents()))for(const method of ['GET','HEAD']){const r=await worker.fetch(new Request('http://localhost:3051'+path,{method}),s.env,{});assert.equal(r.status,200);assert.match(r.headers.get('Content-Type'),/text\/plain; charset=utf-8/);const body=await r.text();if(method==='HEAD')assert.equal(body,'');else{assert.ok(body.startsWith('# OpenKrillion'));assert.ok(!body.includes('<!doctype html>'));}}s.env.DB.close();
 });
 
-test('spelling hints preserve the round, reveal no answer and cannot score on timeout', async () => {
+test('clear typos score immediately and preserve the original input', async () => {
+  for (const answer of ['mashed potates','mashed potatoxs']) {
+    const s = service();
+    try {
+      const {body:{runId}} = await s.call('/api/start',{});
+      const {body:{result}} = await s.call('/api/answer',{runId,round:0,answer});
+      assert.equal(result.rawAnswer,answer);
+      assert.equal(result.answer,'Mashed potatoes');
+      assert.equal(result.score,10);
+    } finally { s.env.DB.close(); }
+  }
+});
+
+test('risky guesses get the usual retry and cannot score on timeout', async () => {
   const s = service();
   try {
     const {body:{runId}} = await s.call('/api/start',{});
-    const guess = {runId, round:0, answer:'mashed potatoxs', confirm:true, previewCorrection:false};
+    const guess = {runId, round:0, answer:'masked potatoes'};
     const {body} = await s.call('/api/answer',guess);
-    assert.deepEqual(body,{rejected:true, checkSpelling:true, message:'Check your spelling.'});
+    assert.deepEqual(body,{rejected:true, message:'“masked potatoes”: no echo. try again'});
     const {body:timed} = await s.call('/api/answer',{...guess,timeout:true});
     assert.equal(timed.result.score,0);
     assert.equal(timed.result.answer,null);

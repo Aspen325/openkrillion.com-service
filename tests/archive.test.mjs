@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkAnswer,resolveAnswer,reviewPage } from '../src/archive.mjs';
+import { resolveAnswer,reviewPage } from '../src/archive.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { normalize } from '../public/rules.mjs';
@@ -32,7 +32,7 @@ test('SQL archives accept common aliases and typo corrections without changing s
   puzzle.prompts.push({text:'Name a musical instrument'},{text:'Name a chemical element'});
   assert.equal((await resolveAnswer(db,puzzle,1,'kettledrms')).answer,'Timpani');
   assert.equal((await resolveAnswer(db,puzzle,2,'Na')).answer,'Sodium');
-  assert.equal((await checkAnswer(db,puzzle,1,'kettledrumq')).hint.checkSpelling,true);
+  assert.equal((await resolveAnswer(db,puzzle,1,'kettledrumq')).answer,'Timpani');
   assert.equal(await resolveAnswer(db,puzzle,2,'Au'),null);
   const alias=await resolveAnswer(db,puzzle,0,'drc');
   assert.equal(alias.answer,'Democratic Republic of the Congo');assert.equal(alias.correction,false);assert.equal(alias.tier,'rare');
@@ -48,11 +48,9 @@ test('ambiguous and risky alias guesses only prompt a retry', async () => {
     {answer:'Baker',tier:'rare'}, {answer:'Baher',tier:'rare'},
   ]}]};
   for (const input of ['sea monkey','zzzzzz','sea sonkey','bajer']) {
-    const {match,hint} = await checkAnswer(null,sample,0,input);
-    assert.equal(match,null,input);
-    assert.equal(Boolean(hint),['sea sonkey','bajer'].includes(input),input);
+    assert.equal(await resolveAnswer(null,sample,0,input),null,input);
   }
-  assert.equal((await checkAnswer(null,sample,0,'sea donkye')).match.correction,true);
+  assert.equal((await resolveAnswer(null,sample,0,'sea donkye')).correction,true);
 });
 
 test('category shorthands and spelling suggestions behave identically in sample and SQL games', async () => {
@@ -96,8 +94,7 @@ test('exact answers outrank inferred category completions, ambiguous ones are ne
  const sample={prompts:[{text:'Name a type of cake',answers:[
   {answer:'Wedding cake',tier:'rare'},{answer:'Wedding cakes',tier:'schooler'},
  ]}]};
- assert.equal((await checkAnswer(null,sample,0,'wedding')).match,null);
- assert.equal((await checkAnswer(null,sample,0,'wedding')).hint.checkSpelling,true);
+ assert.equal(await resolveAnswer(null,sample,0,'wedding'),null);
  sample.prompts[0].answers.push({answer:'Wedding',tier:'plankton'});
  assert.equal((await resolveAnswer(null,sample,0,'wedding')).answer,'Wedding');
 });

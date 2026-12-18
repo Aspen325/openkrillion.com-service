@@ -6,7 +6,7 @@ import {Sound} from './sound.mjs';
 import {DROP_MS,chipMotion,easeInOut,easeOut,iconFor,tierImage} from './presentation.mjs';
 const $=id=>document.getElementById(id);
 const scene=new Ocean($('ocean'),$('mascot')),sound=new Sound();
-let room=null,busy=false,polling=false,offset=0,pollTimer=null,epoch=0,locked=false,confirmation=null,roundKey='',view='',revealed='',dropFrame=0,boardKey='',lastTick=-1;
+let room=null,busy=false,polling=false,offset=0,pollTimer=null,epoch=0,locked=false,roundKey='',view='',revealed='',dropFrame=0,boardKey='',lastTick=-1;
 const root=document.documentElement,colors=['#4de3ff','#ff5d8f','#ffd166','#9d7bff','#80ed99','#ff9f43','#82aaff','#f78fb3','#b8e986','#e6b3ff','#e5e7eb','#f6c177'];
 const params=new URLSearchParams(location.search);
 $('code').value=(params.get('room')||'').toUpperCase().slice(0,8);
@@ -59,7 +59,7 @@ function updateBoard(){
  $('mp-answer-list').replaceChildren(...(room.roundResults||[]).map(p=>{const row=document.createElement('div'),name=document.createElement('b'),answer=document.createElement('span');row.className='mp-answer';row.style.setProperty('--answer-color',TIERS[p.tier]?.color||'#7d93b8');name.textContent=p.name+(p.me?' (you)':'');answer.textContent=(p.answer||'No answer')+' · +'+p.score;row.append(name,answer);return row}));
 }
 function resetRound(){
- cancelAnimationFrame(dropFrame);revealed='';locked=false;confirmation=null;lastTick=-1;$('answer').value='';$('answer-status').textContent='';$('answer-status').className='answer-status';$('submit-btn').textContent='DIVE';
+ cancelAnimationFrame(dropFrame);revealed='';locked=false;lastTick=-1;$('answer').value='';$('answer-status').textContent='';$('answer-status').className='answer-status';$('submit-btn').textContent='DIVE';
  $('mascot').classList.remove('celebrate');$('game').classList.remove('shake');document.querySelector('.flash').classList.remove('on');
 }
 function playReveal(){
@@ -266,15 +266,14 @@ $('answer-form').onsubmit=async e=>{
  const answer=$('answer').value.trim();if(!answer)return;
  revision++;statusController?.abort();let reconcile=true;busy=true;$('submit-btn').disabled=true;const code=room.code,round=room.round,current=epoch;
  try{
-  const result=await api('answer',{code,round,answer,confirm:confirmation===answer});
+  const result=await api('answer',{code,round,answer});
   if(epoch!==current||!room||room.round!==round)return;
-  if(result.correction){confirmation=result.correction;$('answer').value=result.correction;$('submit-btn').textContent='CONFIRM';$('answer-status').className='answer-status correction';$('answer-status').textContent='Did you mean '+result.correction+'? Press confirm.'}
-  else if(result.rejected){confirmation=null;$('submit-btn').textContent='DIVE';$('answer-status').textContent=result.message;sound.event('reject');$('answer').classList.remove('shake');void $('answer').offsetWidth;$('answer').classList.add('shake');if(result.checkSpelling)$('answer').focus();if(settings.clearRejected&&!result.checkSpelling)$('answer').value=''}
-  else if(result.accepted){locked=true;confirmation=null;sound.event('submit');$('answer-status').textContent='Answer locked in · waiting for other divers';signalChange();if(result.state){show(result.state);reconcile=false}}
+  if(result.rejected){$('submit-btn').textContent='DIVE';$('answer-status').textContent=result.message;sound.event('reject');$('answer').classList.remove('shake');void $('answer').offsetWidth;$('answer').classList.add('shake');if(settings.clearRejected)$('answer').value=''}
+  else if(result.accepted){locked=true;sound.event('submit');$('answer-status').textContent='Answer locked in · waiting for other divers';signalChange();if(result.state){show(result.state);reconcile=false}}
  }catch(e){if(epoch===current)error(e.message)}
  finally{if(epoch===current){busy=false;if(room){if(room.phase==='answer'){$('answer').disabled=locked;$('submit-btn').disabled=locked||!$('answer').value.trim()}schedule(reconcile?0:undefined)}}}
 };
-$('answer').addEventListener('input',()=>{if(confirmation!==$('answer').value){confirmation=null;$('submit-btn').textContent='DIVE';$('answer-status').textContent='';$('answer-status').className='answer-status'}$('submit-btn').disabled=locked||busy||!$('answer').value.trim();const rect=$('answer').getBoundingClientRect();scene.typeAt(rect.left+rect.width/2,rect.top,2)});
+$('answer').addEventListener('input',()=>{$('answer-status').textContent='';$('submit-btn').disabled=locked||busy||!$('answer').value.trim();const rect=$('answer').getBoundingClientRect();scene.typeAt(rect.left+rect.width/2,rect.top,2)});
 $('copy').onclick=async()=>{if(!room)return;const u=new URL(location.href);u.searchParams.set('room',room.code);try{await navigator.clipboard.writeText(u.href);$('copy').textContent='COPIED';setTimeout(()=>$('copy').textContent='COPY INVITE',1500)}catch{error('Share this room code: '+room.code)}};
 $('leave').onclick=()=>{location.href='/multiplayer.html'};
 $('mute-btn').onclick=()=>{sound.mute(!sound.muted);$('mute-btn').setAttribute('aria-pressed',String(sound.muted));$('mute-btn').textContent=sound.muted?'×':'◀Ⅰ';void sound.init()};

@@ -1,6 +1,6 @@
 import {roomRead} from './room-reads.mjs';
 import {waitForChange,notifyChange} from './party-watch.mjs';
-import {checkAnswer} from './archive.mjs';
+import {resolveAnswer} from './archive.mjs';
 import {ratingFor,ratingBand,ratingResults} from './party-rating.mjs';
 import {advance,alreadyUsed,pass,partyView,startMatch,START_HEARTS,currentRound,needsEdition} from './party-rules.mjs';
 import {roomRules,DEFAULT_RULES} from './party-config.mjs';
@@ -227,12 +227,11 @@ export async function party(request,env,url,player,{limit,puzzleFor,now=Date.now
   const raw=typeof data.answer==='string'?data.answer.trim().slice(0,256):'';
   if(!raw)return fail('Enter an answer.');
   // Resolve outside the atomic compare-and-swap, then reread on a race.
-  if(!matched||matched.turnId!==s.turnId)matched={turnId:s.turnId,value:await checkAnswer(db,s.puzzle,currentRound(s),raw)};
-  const {match,hint}=matched.value;
+  if(!matched||matched.turnId!==s.turnId)matched={turnId:s.turnId,value:await resolveAnswer(db,s.puzzle,currentRound(s),raw)};
+  const match=matched.value;
   if(now()>=s.deadline)continue;
-  if(!match)return json(hint??{rejected:true,message:'No echo. Try another answer.'});
+  if(!match)return json({rejected:true,message:'No echo. Try another answer.'});
   if(alreadyUsed(s,match.answer))return json({rejected:true,message:'Already used this category.'});
-  if(match.correction&&data.confirm!==true)return json({correction:match.answer});
   pass(s,match,now());if(!await save(db,code,row.version,s))continue;
   return json({accepted:true,state:partyView(s,id,now(),row.version+1)});
  }

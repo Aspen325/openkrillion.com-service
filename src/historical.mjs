@@ -71,12 +71,12 @@ export function* parseArchive(text){
   yield {answer,tier,score};
  }
 }
-export async function historicalMatch(puzzle,round,input,onNearMiss){
+export async function historicalMatch(puzzle,round,input){
  const key=normalize(input);if(!key||key.length>256)return null;
  let seen=0;
  const text=await answerText(puzzle,round);
  function* answers(){for(const a of parseArchive(text)){seen++;yield a;}}
- const match=matchAnswer(input,answers(),undefined,{scoped:promptAliases(puzzle.prompts[round].text,input),categorySuffixes:promptCategorySuffixes(puzzle.prompts[round].text),onNearMiss});
+ const match=matchAnswer(input,answers(),undefined,{scoped:promptAliases(puzzle.prompts[round].text,input),categorySuffixes:promptCategorySuffixes(puzzle.prompts[round].text)});
  if(seen!==puzzle.prompts[round].answerCount)throw Error('Incomplete archive answer file');
  return match;
 }

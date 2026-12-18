@@ -7,11 +7,34 @@ const output=process.argv[3]||'output/playwright/audit';
 await mkdir(output,{recursive:true});
 const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})});
 const errors=[],report=[];
+const local=base.includes('localhost');
+async function gameContext(options){
+  const context=await browser.newContext(options);
+  // Wrangler doesn't serve the Vercel metrics route used by the home screen.
+  if(local)await context.route('**/api/metrics?*',route=>route.fulfill({json:{online:1,generation:0}}));
+  return context;
+}
+async function checkHome(page, size){
+  assert.equal(await page.locator('#intro .how-to').count(),0);
+  await page.locator('#menu-btn').click();
+  await page.locator('#menu-dialog .how-to summary').click();
+  assert.ok(await page.locator('#menu-dialog .how-to ul').isVisible());
+  await page.locator('#menu-dialog [data-close]').click();
+  const games=page.locator('#player-games-btn'), studio=page.locator('.studio-actions .studio-link');
+  const top=await games.boundingBox(), bottom=await studio.boundingBox();
+  assert.ok(top.y+top.height<=bottom.y);
+  await games.click();
+  assert.equal(await page.locator('#construction-banner').innerText(),"under construction, create a dive and it'll appear here");
+  assert.equal(await page.locator('#player-games-dialog a').getAttribute('href'),await studio.getAttribute('href'));
+  await page.screenshot({path:output+'/'+size+'-player-games.png'});
+  await page.locator('#player-games-dialog [data-close]').click();
+}
 try{
-  const context=await browser.newContext({viewport:{width:1440,height:1000},permissions:['clipboard-read','clipboard-write']});
+  const context=await gameContext({viewport:{width:1440,height:1000},permissions:['clipboard-read','clipboard-write']});
   const page=await context.newPage();page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error')errors.push(m.text()+' '+m.location().url)});page.on('response',r=>{if(r.status()>=500)console.log('HTTP failure',r.status(),r.url())});
   await page.goto(base+'/?test=1');await page.waitForFunction(()=>window.render_game_to_text);await page.evaluate(()=>document.fonts.ready);await page.waitForTimeout(400);
   await page.screenshot({path:output+'/desktop-home.png'});
+  await checkHome(page,'desktop');
   assert.equal(await page.locator('#guide').getAttribute('open'),null);
   await page.locator('#guide-link').click();assert.ok(await page.locator('.guide-sheet').isVisible());
   const links=await page.locator('.ai-links a').evaluateAll(as=>as.map(a=>({href:a.href,target:a.target,rel:a.rel})));assert.equal(links.length,5);assert.equal(new Set(links.map(a=>new URL(a.href).searchParams.get('q'))).size,1);assert.ok(links.every(a=>a.target==='_blank'&&a.rel.includes('nofollow')));
@@ -19,7 +42,6 @@ try{
   await context.route(/https:\/\/(chatgpt\.com|claude\.ai|www\.perplexity\.ai|www\.google\.com|grok\.com)\//,r=>r.fulfill({status:200,contentType:'text/plain',body:'External AI request intercepted for audit'}));
   const popupPromise=page.waitForEvent('popup');await page.locator('.ai-links a').first().click();const popup=await popupPromise;await popup.waitForLoadState();assert.equal(new URL(popup.url()).hostname,'chatgpt.com');await popup.close();
   await page.screenshot({path:output+'/desktop-guide.png'});await page.locator('#close-guide').click();
-  const local=base.includes('localhost');
   await page.locator(local?'#start-btn':'#practice-btn').click({force:true});await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='preview');
   if(local)await page.evaluate(()=>window.advanceTime(3100));else await page.waitForTimeout(3200);
   await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='answering');
@@ -27,28 +49,26 @@ try{
   await page.locator('#answer').fill('zzzzzzzzzz');await page.locator('#answer').press('Enter');await page.waitForFunction(()=>document.getElementById('answer-status').textContent.includes('no echo'));
   await page.locator('#answer').fill('mashed potatoxs');
   await page.locator('#answer').press('Enter');
-  await page.waitForFunction(()=>document.getElementById('answer-status').textContent==='Check your spelling.');
-  assert.equal(await page.locator('#answer').inputValue(),'mashed potatoxs');
-  assert.equal(await page.locator('#submit-btn').textContent(),'DIVE');
-  await page.locator('#answer').fill('mashed potates');await page.locator('#answer').press('Enter');await page.waitForFunction(()=>document.getElementById('answer-status').textContent.includes('corrects to'));assert.equal(await page.locator('#answer').inputValue(),'Mashed potatoes');
-  await page.locator('#answer').press('Enter');await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='landed',{timeout:15000});
+  await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='landed',null,{timeout:15000});
+  assert.equal(await page.locator('#land-answer').textContent(),'“Mashed potatoes”');
   await page.waitForTimeout(1000);await page.screenshot({path:output+'/desktop-landing.png'});
   const answers=['Mara','Bob Pettit','Yttrium','Ghost station','France','Great Lakes Avengers'];
   for(let i=0;i<answers.length;i++){
     await page.locator('#next-btn').click();await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='preview');
     if(local)await page.evaluate(()=>window.advanceTime(3100));else await page.waitForTimeout(3200);
     await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='answering');
-    if(i===0){await page.locator('#menu-btn').click();await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).paused);await page.waitForTimeout(120);await page.getByRole('button',{name:'Close menu',exact:true}).click();await page.waitForFunction(()=>!JSON.parse(window.render_game_to_text()).paused);}
+    if(i===0){await page.locator('#menu-btn').click();await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).paused);await page.waitForTimeout(120);await page.getByRole('button',{name:'Close menu',exact:true}).click();await page.waitForFunction(()=>!JSON.parse(window.render_game_to_text()).paused);if(local)await page.evaluate(()=>window.advanceTime(3100));}
     if(i===5&&local){await page.locator('#answer').fill('');await page.evaluate(()=>window.advanceTime(26000));}else{await page.locator('#answer').fill(answers[i]);await page.locator('#answer').press('Enter');}
-    await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='landed',{timeout:20000});
+    await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='landed',null,{timeout:20000});
   }
   await page.locator('#next-btn').click();await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='done',{timeout:20000});await page.waitForFunction(()=>!document.getElementById('distribution').textContent.includes('Sounding'));
   const state=await page.evaluate(()=>JSON.parse(window.render_game_to_text()));assert.equal(state.results.length,7);assert.ok(state.score>=300);assert.equal(state.results[6].score,local?0:100);assert.equal(state.sound.state,'running');
   await page.screenshot({path:output+'/desktop-results.png'});await page.locator('[data-review="3"]').click();assert.ok(await page.locator('.review-expanded').nth(3).isVisible());
   await page.locator('#copy-result').click();assert.ok((await page.evaluate(()=>navigator.clipboard.readText())).includes('OpenKrillion'));
   await page.reload();await page.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='done');assert.equal(JSON.parse(await page.evaluate(()=>window.render_game_to_text())).score,state.score);report.push({desktop:'pass',game:state});
-  const mobile=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,colorScheme:'light'});const mp=await mobile.newPage();mp.on('pageerror',e=>errors.push(e.message));
+  const mobile=await gameContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1,colorScheme:'light'});const mp=await mobile.newPage();mp.on('pageerror',e=>errors.push(e.message));
   await mp.goto(base+'/?test=1&lang=zh');await mp.waitForFunction(()=>window.render_game_to_text);await mp.evaluate(()=>document.fonts.ready);await mp.waitForFunction(()=>/DIVE #/.test(document.getElementById('day-number').textContent));await mp.screenshot({path:output+'/mobile-home.png'});
+  await checkHome(mp,'mobile');
   assert.equal(await mp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await mp.locator('#guide-link').click();const chinese=await mp.locator('.ai-links a').evaluateAll(as=>as.map(a=>new URL(a.href).searchParams.get('q')));assert.ok(chinese.every(q=>q.includes('用中文回答')));await mp.screenshot({path:output+'/mobile-guide.png'});await mp.locator('#close-guide').click();
   await mp.locator(local?'#start-btn':'#practice-btn').click({force:true});await mp.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='preview');if(local)await mp.evaluate(()=>window.advanceTime(3100));else await mp.waitForTimeout(3200);await mp.waitForFunction(()=>JSON.parse(window.render_game_to_text()).phase==='answering');await mp.waitForTimeout(700);await mp.screenshot({path:output+'/mobile-answer.png'});

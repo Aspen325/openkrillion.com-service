@@ -8,13 +8,15 @@ Source code (MIT): https://github.com/VulcanEon/openkrillion.com-service
 ## Play
 Seven open-answer prompts, a 3-second preview, and 25 seconds per answer. Prepared rarity tiers award 10, 15, 30, 60, 85 or 100 points. Seven answers can total 700 points and 7,000 metres.
 
-Choose Begin Descent, read the category, type an answer, press Enter or Dive, confirm a proposed correction if shown, then continue. After round seven, Surface opens the score report and accepted-answer review.
+Choose Begin Descent, read the category, type an answer, press Enter or Dive, then continue. Clear typos are corrected automatically. After round seven, Surface opens the score report and accepted-answer review.
 
-Daily resets at midnight America/New_York. Practice is separate. Guest settings and history have a device-local copy; random browser identifiers and completed game records are held by this service. Comparisons use this site's players only.
+Daily resets at midnight America/New_York. Practice and multiplayer are separate from daily scores. Guest settings and history have a device-local copy; random browser identifiers and completed game records are held by this service. Comparisons use this site's players only.
 
 ## Pages
 - [Play and expandable guide](https://openkrillion.com/)
 - [Chinese help and AI questions](https://openkrillion.com/?lang=zh)
+- [Multiplayer rooms](https://openkrillion.com/multiplayer.html)
+- [Puffer Party](https://openkrillion.com/party.html)
 - [Privacy](https://openkrillion.com/privacy)
 - [About](https://openkrillion.com/about)
 - [Pricing](https://openkrillion.com/pricing.md)

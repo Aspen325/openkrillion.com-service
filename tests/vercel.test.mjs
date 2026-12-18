@@ -170,7 +170,7 @@ test('Puffer Party rooms keep fuse private, enforce turn ownership and duplicate
   assert.equal(room.used.length,1);assert.equal(room.turn,1);
   assert.equal((await call(guest,'answer',{code:room.code,turnId:room.turnId,answer:'Democratic Republic of the Congo'})).body.rejected,true);
   time+=19000;
-  room=(await call(guest,'answer',{code:room.code,turnId:room.turnId,answer:'China'})).body.state;
+  room=(await call(guest,'answer',{code:room.code,turnId:room.turnId,answer:'Chian'})).body.state;
   assert.equal(room.turn,0);
   time+=1000;assert.equal((await call(host,'status')).body.phase,'playing');
   time+=7000;room=(await call(host,'status')).body;assert.equal(room.phase,'pop');assert.equal(room.players[0].hearts,1);
@@ -360,7 +360,7 @@ test('compressed review through Turso adapter checks source and resumes without 
  }finally{sqlite.close()}
 });
 
-test('verified daily suggests ski jumping and awards the stored tier in solo and multiplayer',async()=>{
+test('verified daily autocorrects ski jumping and awards the stored tier in solo and multiplayer',async()=>{
  const {sqlite,db}=fixture();
  try{
   const date=etDate(),edition='live:'+date+':test',env={DB:db,DAILY_SYNC:'true',LOCAL_DEVELOPMENT:'true'};
@@ -375,15 +375,13 @@ test('verified daily suggests ski jumping and awards the stored tier in solo and
   };
   const {runId}=await post('start',{});
   const guess={round:0,answer:'ski jump'};
-  assert.equal((await post('answer',{runId,...guess})).correction,'Ski Jumping');
-  const {result}=await post('answer',{runId,...guess,confirm:true});
+  const {result}=await post('answer',{runId,...guess});
   assert.equal(result.score,60);assert.equal(result.answer,'Ski Jumping');
   const {code}=await post('multiplayer/create',{edition:'daily',name:'Host'});
   sqlite.prepare('UPDATE mp_rooms SET starts_at=? WHERE code=?').run(Date.now()-5000,code);
-  const retry=await post('multiplayer/answer',{code,round:0,answer:'ski jumpinx',confirm:true});
-  assert.deepEqual(retry,{rejected:true,checkSpelling:true,message:'Check your spelling.'});
-  assert.equal((await post('multiplayer/answer',{code,...guess})).correction,'Ski Jumping');
-  assert.equal((await post('multiplayer/answer',{code,...guess,confirm:true})).accepted,true);
+  const retry=await post('multiplayer/answer',{code,round:0,answer:'sky jumping'});
+  assert.deepEqual(retry,{rejected:true,message:'No echo. Try another answer.'});
+  assert.equal((await post('multiplayer/answer',{code,round:0,answer:'ski jumpinx'})).accepted,true);
   assert.equal(sqlite.prepare('SELECT score FROM mp_answers WHERE code=?').get(code).score,60);
  }finally{sqlite.close()}
 });

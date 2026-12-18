@@ -36,11 +36,11 @@ try{
  assert.equal((await state(p)).round,0);assert.equal((await state(p)).results.length,0);assert.equal((await state(p)).mode,'practice');
  assert.notEqual(await p.evaluate(()=>JSON.parse(localStorage.getItem('ok:run')).runId),oldRun);
  checks.push('changing historical edition and pressing primary dive starts a new run');
- await p.locator('#answer').fill('kagnaroo');await p.locator('#submit-btn').click();await p.waitForFunction(()=>document.getElementById('answer-status').textContent.includes('corrects to'));
- assert.equal((await p.locator('#answer').inputValue()).toLowerCase(),'kangaroo');await p.locator('#submit-btn').click();await phase(p,'landed');
+ await p.locator('#answer').fill('kagnaroo');await p.locator('#submit-btn').click();await phase(p,'landed');
+ assert.equal((await state(p)).results[0].answer.toLowerCase(),'kangaroo');
  await home(p);await p.reload();await p.locator('#resume-btn').waitFor({state:'visible'});await p.locator('#resume-btn').click();await phase(p,'landed');
  assert.equal((await state(p)).mode,'practice');assert.equal((await state(p)).results[0].score,10);
- checks.push('historical typo confirmation and resume after refresh');
+ checks.push('historical autocorrection and resume after refresh');
  await home(p);await p.screenshot({path:out+'/desktop-menu.png'});
  const mobile=await context({viewport:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'}),mp=await mobile.newPage();
  await start(mp);await mp.locator('#answer').fill('mashed');await mp.locator('#submit-btn').click();await phase(mp,'landed');

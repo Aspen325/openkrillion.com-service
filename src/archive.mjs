@@ -2,19 +2,10 @@ import { promptAliases, promptCategorySuffixes } from './answer-aliases.mjs';
 import { normalize,matchAnswer,answerKeys,activityKeys,createMatcher } from '../public/rules.mjs';
 import { historicalMatch,historicalReview } from './historical.mjs';
 
-// Keep hints separate from matches so a timer or confirmation can never score one.
-export async function checkAnswer(db,puzzle,round,raw){
-  let hint = null;
-  const match = await resolveAnswer(db,puzzle,round,raw,()=>{
-    hint = { rejected:true, checkSpelling:true, message:'Check your spelling.' };
-  });
-  return { match, hint };
-}
-
 // Only metadata is stored in puzzle and room snapshots. Large answer lists stay in SQL.
-export async function resolveAnswer(db,puzzle,round,raw,onNearMiss){
-  if(puzzle.remoteArchive)return historicalMatch(puzzle,round,raw,onNearMiss);
-  const options={scoped:promptAliases(puzzle.prompts[round].text,raw),categorySuffixes:promptCategorySuffixes(puzzle.prompts[round].text),onNearMiss};
+export async function resolveAnswer(db,puzzle,round,raw){
+  if(puzzle.remoteArchive)return historicalMatch(puzzle,round,raw);
+  const options={scoped:promptAliases(puzzle.prompts[round].text,raw),categorySuffixes:promptCategorySuffixes(puzzle.prompts[round].text)};
   if(!puzzle.archiveId)return matchAnswer(raw,puzzle.prompts[round].answers,undefined,options);
   const key=normalize(raw);
   if(!key||key.length>256)return null;

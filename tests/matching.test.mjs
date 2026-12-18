@@ -30,7 +30,7 @@ test('short acronyms and distinct countries never get guessed from initials', ()
   assert.equal(matchAnswer('abcd', [country('ABC')]), null);
 });
 
-test('typos and adjacent swapped letters are suggested; equal alternatives stay ambiguous', () => {
+test('typos and adjacent swapped letters are corrected; equal alternatives stay ambiguous', () => {
   assert.equal(distance('braizl', 'brazil', 1), 1);
   assert.deepEqual(matchAnswer('braizl', [country('Brazil')]), { ...country('Brazil'), correction: true });
   assert.equal(matchAnswer('cameroon', [country('Cameroon'), country('Cameron')]).answer, 'Cameroon');
@@ -95,6 +95,15 @@ test('similar wrong answers, short qualifiers, changed numbers and noise stay wr
     ['qwerty', 'Yttrium'], ['xxzz station', 'Fire station'], ['aaaaaa', 'Banana'],
     ['br@@zil', 'Brazil'], ['braz1l', 'Brazil'], ['United States of xxxx', 'United States of America'],
   ]) assert.equal(matchAnswer(input, [country(answer)]), null, input);
+});
+
+test('long-word corrections require a unique match and enough unchanged letters', () => {
+  const answers = [country('Watermelon')];
+  assert.equal(matchAnswer('watermelox', answers)?.answer, 'Watermelon');
+  assert.equal(matchAnswer('watar malon', answers), null);
+  assert.equal(matchAnswer('watarmalon', answers)?.answer, 'Watermelon');
+  assert.equal(matchAnswer('water', answers), null);
+  assert.equal(matchAnswer('watermelox', [...answers, country('Watermelos')]), null);
 });
 
 test('ties between plausible typos stay unresolved regardless of order', () => {
