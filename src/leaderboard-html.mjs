@@ -1,5 +1,3 @@
-import { shameThreshold } from './leaderboard.mjs';
-
 const cup = `<svg viewBox="0 0 16 16" width="21" height="21" fill="currentColor" aria-hidden="true" shape-rendering="crispEdges">
   <path d="M4 1h8v1h3v4h-1v2h-3v1H9v3h2v1h2v2H3v-2h2v-1h2V9H5V8H2V6H1V2h3zm0 3H3v2h1zm8 0v2h1V4z" fill-rule="evenodd"/>
   <path fill="#fff3c2" d="M5 2h2v4H5zM4 13h7v1H4z"/>
@@ -19,7 +17,7 @@ export const leaderboardHTML = `
     <h2 id="scores-title">Leaderboard</h2>
     <section id="scores-view">
       <button type="button" class="score-link" id="scores-switch">Hall of Shame →</button>
-      <p id="scores-taunt" class="scores-caption" hidden>Something smells fishy. Every score of ${shameThreshold}+ lands here. No medals, just side-eye.</p>
+      <p id="scores-taunt" class="scores-caption" hidden>Something smells fishy. No medals, just side-eye.</p>
       <p class="scores-caption">First Daily Dive attempts only · No practice scores</p>
       <p id="scores-status" role="status"></p>
       <ol id="scores-list" class="score-list"></ol>
@@ -31,7 +29,7 @@ export const leaderboardHTML = `
     </section>
     <form id="scores-form" hidden>
       <p id="scores-summary"></p>
-      <p class="scores-caption">Your nickname and result will be public. Scores of ${shameThreshold}+ go to the Hall of Shame.</p>
+      <p class="scores-caption">Your nickname and result will be public.</p>
       <label>Name or nickname<input id="scores-name" type="text" required maxlength="20" placeholder="Your diver name" autocomplete="off"></label>
       <p id="scores-error" role="alert"></p>
       <button class="score-primary" id="scores-submit" type="submit">POST SCORE</button>
