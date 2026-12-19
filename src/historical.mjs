@@ -1,7 +1,7 @@
 import { promptAliases, promptCategorySuffixes } from './answer-aliases.mjs';
 import { ARCHIVE_REVISION,ARCHIVE_INDEX } from './historical-index.mjs';
 import { FIRST_META,FIRST_ANSWERS } from './historical-first.mjs';
-import { normalize,TIERS,matchAnswer } from '../public/rules.mjs';
+import { normalize,TIERS,createMatcher } from '../public/rules.mjs';
 export const dates=Object.keys(ARCHIVE_INDEX).sort();
 export const archiveStart='2026-12-09';
 const FIRST=dates[0],DAY=86400000,base='https://raw.githubusercontent.com/Microhx/krillion-answers/'+ARCHIVE_REVISION+'/data/daily/';
@@ -49,11 +49,14 @@ export async function historicalPuzzle(originalDate,playDate=originalDate){
  if(prompts.reduce((n,p)=>n+p.answerCount,0)!==entry.count)throw Error('Historical answer count mismatch');
  return {date:playDate,dayNumber:Math.floor((Date.parse(originalDate)-Date.parse('2026-07-16'))/DAY)+1,source:credit,archiveId:'remote:'+ARCHIVE_REVISION+':'+originalDate,remoteArchive:true,originalDate,prompts};
 }
-async function answerText(puzzle,round){
+function answerKey(puzzle,round){
  const date=puzzle.originalDate,entry=ARCHIVE_INDEX[date],f=entry?.files?.[round];
  if(!f||puzzle.archiveId!=='remote:'+ARCHIVE_REVISION+':'+date||puzzle.prompts[round]?.folder!==f.folder)throw Error('Unrecognized archive reference');
+ return date+'/'+f.folder+'/answers.txt';
+}
+async function answerText(puzzle,round,key){
+ const date=puzzle.originalDate,f=ARCHIVE_INDEX[date].files[round];
  if(date===FIRST)return FIRST_ANSWERS[round];
- const key=date+'/'+f.folder+'/answers.txt';
  if(texts.has(key)){const t=texts.get(key);texts.delete(key);texts.set(key,t);return t;}
  if(!pending.has(key))pending.set(key,(async()=>{
   const t=await fetchText(key,Math.max(f.bytes,1024)+1024);
@@ -71,23 +74,67 @@ export function* parseArchive(text){
   yield {answer,tier,score};
  }
 }
+// Only pinned, validated public archive files are eligible. Bound both
+// row count and backing strings. Large rounds retain the streaming path.
+const indexes=new Map();
+const MAX_ROWS=48000, MAX_CHARS=2000000;
+let rowsHeld=0, charsHeld=0;
+
+async function roundData(puzzle,round){
+ const key=answerKey(puzzle,round),count=puzzle.prompts[round].answerCount;
+ let index=indexes.get(key);
+ if(!index){
+  const text=await answerText(puzzle,round,key);
+  if(!Number.isSafeInteger(count)||count<1||count>MAX_ROWS||text.length>MAX_CHARS)return {text};
+  // Concurrent callers can resume from the same fetch.
+  index=indexes.get(key);
+  if(!index){
+   const rows=[],keys=[],exact=new Map();
+   for(const row of parseArchive(text)){
+    if(rows.length>=count)throw Error('Incomplete archive answer file');
+    const canonical=normalize(row.answer),prior=exact.get(canonical);
+    if(!prior||row.score<prior.score)exact.set(canonical,row);
+    rows.push(row);keys.push(canonical);
+   }
+   if(rows.length!==count)throw Error('Incomplete archive answer file');
+   while(rowsHeld+count>MAX_ROWS||charsHeld+text.length>MAX_CHARS){
+    const first=indexes.keys().next().value,old=indexes.get(first);
+    rowsHeld-=old.rows.length;charsHeld-=old.chars;indexes.delete(first);
+   }
+   index={rows,keys,exact,chars:text.length};
+   rowsHeld+=count;charsHeld+=text.length;
+  }
+ }
+ if(index.rows.length!==count)throw Error('Incomplete archive answer file');
+ indexes.delete(key);indexes.set(key,index);
+ return index;
+}
 export async function historicalMatch(puzzle,round,input){
  const key=normalize(input);if(!key||key.length>256)return null;
- let seen=0;
- const text=await answerText(puzzle,round);
- function* answers(){for(const a of parseArchive(text)){seen++;yield a;}}
- const match=matchAnswer(input,answers(),undefined,{scoped:promptAliases(puzzle.prompts[round].text,input),categorySuffixes:promptCategorySuffixes(puzzle.prompts[round].text)});
- if(seen!==puzzle.prompts[round].answerCount)throw Error('Incomplete archive answer file');
- return match;
+ const data=await roundData(puzzle,round);
+ const exact=data.exact?.get(key);
+ if(exact)return {...exact,correction:false};
+ const prompt=puzzle.prompts[round];
+ const matcher=createMatcher(input,undefined,{scoped:promptAliases(prompt.text,input),categorySuffixes:promptCategorySuffixes(prompt.text)});
+ if(data.rows){
+  for(let i=0;i<data.rows.length;i++)matcher.considerKeyed(data.rows[i],data.keys[i]);
+ }else{
+  let seen=0;
+  for(const a of parseArchive(data.text)){seen++;matcher.consider(a)}
+  if(seen!==prompt.answerCount)throw Error('Incomplete archive answer file');
+ }
+ return matcher.result();
 }
 export async function historicalReview(puzzle,round,offset,query){
  const key=normalize(query).slice(0,128),answers=[];let n=0,seen=0,more=false;
- for(const a of parseArchive(await answerText(puzzle,round))){
-  seen++;
-  if(key&&!normalize(a.answer).includes(key))continue;
+ const data=await roundData(puzzle,round);
+ for(const a of data.rows??parseArchive(data.text)){
+  const i=seen++;
+  if(key&&!(data.keys?.[i]??normalize(a.answer)).includes(key))continue;
   if(n++<offset)continue;
-  if(answers.length<100)answers.push(a);else more=true;
+  if(answers.length<100)answers.push({...a});
+  else {more=true;if(data.rows)break;}
  }
- if(seen!==puzzle.prompts[round].answerCount)throw Error('Incomplete archive answer file');
+ if(!data.rows&&seen!==puzzle.prompts[round].answerCount)throw Error('Incomplete archive answer file');
  return {answers,nextOffset:more?offset+100:null};
 }

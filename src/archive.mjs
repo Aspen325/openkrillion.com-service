@@ -17,7 +17,8 @@ export async function resolveAnswer(db,puzzle,round,raw){
   const {length,allowance}=matcher;
   const aliasKeys=allowance||options.scoped ? matcher.aliasKeys() : [];
   const keys=[...new Set([...answerKeys(raw),...activities,...aliasKeys,...matcher.completionKeys])];
-  const indexed=(await db.prepare('SELECT answer,tier FROM archive_answers WHERE edition=? AND round=? AND answer_key IN ('+keys.map(()=>'?').join(',')+')').bind(puzzle.archiveId,round,...keys).all()).results;
+  // The primary-key miss above already ruled out this key.
+  const indexed=keys.length===1 && keys[0]===key ? [] : (await db.prepare('SELECT answer,tier FROM archive_answers WHERE edition=? AND round=? AND answer_key IN ('+keys.map(()=>'?').join(',')+')').bind(puzzle.archiveId,round,...keys).all()).results;
   for(const row of indexed)matcher.consider(row);
   if(!allowance||matcher.hasExactOrActivity())return matcher.result();
   // Include an optional leading "The" and keep ties across page boundaries.

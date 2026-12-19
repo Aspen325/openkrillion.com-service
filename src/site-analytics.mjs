@@ -30,13 +30,18 @@ if (enabled && process.env.VERCEL_ENV === 'production' && !navigator.webdriver &
       if(!slot||now-slot.time>60000)slot={id:hex(crypto.getRandomValues(new Uint8Array(16)))};
       localStorage.setItem('ok:live',JSON.stringify({id:slot.id,time:now}));
       const room=code?hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code))).slice(0,16)):'';
-      const suffix=tag===null?'':'?withControl=1&tag='+encodeURIComponent(tag);
+      const online=tag!==null && mode==='Browsing' && typeof window.okOnlineCount==='function';
+      const suffix=tag===null?'':'?withControl=1&tag='+encodeURIComponent(tag)+(online?'&includeOnline=1':'');
       const res=await fetch('/api/metrics'+suffix,{method:'POST',headers:{'Content-Type':'application/json'},
         credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(7000),
         body:JSON.stringify({visitor:slot.id,mode,room})});
       if(res.ok){
         previous=mode+code;refreshAt=now+20000;
-        if(tag!==null)return await res.json();
+        if(tag!==null){
+          const result=await res.json();
+          if(online && Number.isSafeInteger(result.online))window.okOnlineCount(result.online);
+          return result;
+        }
       }
     }catch{}finally{pending=false}
   }

@@ -103,8 +103,12 @@ export async function metrics(req, db, key) {
     const params=new URL(req.url).searchParams;
     if(params.has('withControl')){
       await ensureControl(db);
-      const row=await db.prepare(upsert+' RETURNING (SELECT generation FROM site_control WHERE id=1) AS generation').bind(visitor,mode,room).first();
-      return reply(200,controlPayload(row,params.get('tag')));
+      const count=params.get('includeOnline')==='1'
+        ? ', (SELECT count(*) FROM live_play WHERE seen>unixepoch()-50) AS online' : '';
+      const row=await db.prepare(upsert+' RETURNING (SELECT generation FROM site_control WHERE id=1) AS generation'+count).bind(visitor,mode,room).first();
+      const payload=controlPayload(row,params.get('tag'));
+      if(count)payload.online=row.online;
+      return reply(200,payload);
     }
     await db.prepare(upsert).bind(visitor,mode,room).run();
     return reply(200);

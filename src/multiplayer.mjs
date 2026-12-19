@@ -48,6 +48,15 @@ export async function watchMultiplayer(db,code,expires,now){
   if(['finished','lobby'].includes(phase))return null;
   return {phase,round,remaining:Math.ceil((deadline-now)/1000),prompt,players,roundResults};
 }
+// One DB result object can serve several simultaneous listeners. Reuse
+// only its immutable input. Clock, membership and views stay per request.
+const decoded = new WeakMap();
+function decodeRoom(room) {
+  if (!decoded.has(room)) decoded.set(room, {
+    roster: JSON.parse(room.roster), scores: JSON.parse(room.scores), puzzle: JSON.parse(room.puzzle)
+  });
+  return decoded.get(room);
+}
 async function snapshot(db,room,player,now) {
   // Read the clock, roster and scores together, including during a rematch.
   // Only the public projection below may leave the server.
@@ -55,17 +64,17 @@ async function snapshot(db,room,player,now) {
   const stage=clock(room.starts_at,now);
   const completed=stage.phase==='finished'?7:stage.round===null?0:stage.round+(stage.phase==='intermission'?1:0);
   const revealRound=stage.phase==='intermission'?stage.round:stage.phase==='finished'?6:null;
-  const members=JSON.parse(room.roster).map(([name,player,joined_at])=>({name,player,joined_at,score:0}));
+  const {roster,scores,puzzle}=decodeRoom(room);
+  const members=roster.map(([name,player,joined_at])=>({name,player,joined_at,score:0}));
   const byId=new Map(members.map(m=>[m.player,m]));
   const revealed=[];
   let mine=null;
-  for(const [id,round,score,tier,answer] of JSON.parse(room.scores)){
+  for(const [id,round,score,tier,answer] of scores){
     if(round<completed)byId.get(id).score+=score;
     if(round===stage.round&&id===player)mine={answer,tier,score};
     if(round===revealRound)revealed.push({player:id,answer,tier,score});
   }
   members.sort((a,b)=>b.score-a.score||a.joined_at-b.joined_at||(a.player<b.player?-1:a.player>b.player?1:0));
-  const puzzle=JSON.parse(room.puzzle);
   const revealByPlayer=new Map(revealed.map(r=>[r.player,r]));
   const ordered=[...members].sort((a,b)=>a.joined_at-b.joined_at||a.player.localeCompare(b.player));
   const slots=new Map(ordered.map((m,i)=>[m.player,i]));
@@ -229,7 +238,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
     for(let pass=0;pass<2;pass++){
       // The batch is internal. Check membership in the very same snapshot,
       // including after every change and before returning a personalized view.
-      if(!room||room.expires_at<=now()||!JSON.parse(room.roster).some(m=>m[1]===player))
+      if(!room||room.expires_at<=now()||!decodeRoom(room).roster.some(m=>m[1]===player))
         return fail('Room not found or expired. Join again.',404);
       const view=await snapshot(db,room,player,now());
       if(pass||env.PLATFORM!=='vercel'||!known||known!==waitKey(view))return json(view);
@@ -241,7 +250,7 @@ export async function multiplayer(request,env,url,player,{puzzleFor,limit,now=Da
         const changed=await nextCheck(db,code,probe,Math.min(interval,until-now()));
         if(!changed||changed.starts_at!==room.starts_at||changed.expires_at!==room.expires_at||
            changed.n!==undefined&&changed.n!==view.players.length||
-           changed.votes!==undefined&&changed.votes!==JSON.stringify(JSON.parse(room.puzzle).mpVotes||[])||
+           changed.votes!==undefined&&changed.votes!==JSON.stringify(decodeRoom(room).puzzle.mpVotes||[])||
            changed.watch_until!==undefined&&changed.watch_until!==room.watch_until)break;
         if(i===9||now()>=until){
           if(now()>=voteEnd||now()>=room.expires_at||view.deadline&&now()>=view.deadline)break;

@@ -23,7 +23,19 @@ function decode(value) {
   }
 }
 const stmt = (sql, args = [], wantRows = true) => ({ sql, args: args.map(encode), want_rows: wantRows });
-const rows = result => result.rows.map(row => Object.fromEntries(result.cols.map((col,i) => [col.name, decode(row[i])])));
+function rows({cols, rows}) {
+  // Avoid one temporary array per cell. Keep arbitrary column labels as
+  // own data properties, including the special __proto__ setter.
+  const names = cols.map(col => col.name);
+  if (names.includes('__proto__')) {
+    return rows.map(row => Object.fromEntries(names.map((name,i) => [name, decode(row[i])])));
+  }
+  return rows.map(row => {
+    const item = {};
+    for (let i = 0; i < names.length; i++) item[names[i]] = decode(row[i]);
+    return item;
+  });
+}
 const meta = result => ({ success:true, meta:{ changes:result.affected_row_count } });
 const ok = step => ({ type:'ok', step });
 

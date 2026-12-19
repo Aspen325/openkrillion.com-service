@@ -327,18 +327,26 @@ window.okPlay=()=>[phase==='intro'?'Browsing':phase==='done'?'Results':paused?'P
   game?.mode==='daily'?'Daily':game?.originalDate?'Historical':'Practice',''];
 
 const onlineCount=document.getElementById('online-count');
+// The normal control pulse carries the same public count. Keep the GET
+// fallback for opted-out tabs, older servers and missed pulses.
+let onlineAt=-Infinity;
+window.okOnlineCount=online=>{
+ if(!onlineCount||document.hidden||phase!=='intro'||!Number.isSafeInteger(online))return;
+ onlineAt=performance.now();
+ onlineCount.textContent=online.toLocaleString()+(document.documentElement.lang.startsWith('zh')?' 在线':' online');
+ onlineCount.hidden=false;
+};
 async function updateOnline(){
- if(!onlineCount||document.hidden||phase!=='intro')return;
+ const start=performance.now();
+ if(!onlineCount||document.hidden||phase!=='intro'||start-onlineAt<13000)return;
  try{
   const response=await fetch('/api/metrics?online=1',{credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(6500)});
   const {online}=await response.json();
   if(!response.ok||!Number.isSafeInteger(online))throw Error();
-  onlineCount.textContent=online.toLocaleString()+(document.documentElement.lang.startsWith('zh')?' 在线':' online');
-  onlineCount.hidden=false;
- }catch{onlineCount.hidden=true}
+  if(onlineAt<=start)window.okOnlineCount(online);
+ }catch{if(onlineAt<=start)onlineCount.hidden=true}
 }
-setTimeout(updateOnline,1200);
-setInterval(updateOnline,15000);
+setTimeout(()=>{void updateOnline();setInterval(updateOnline,15000)},1200);
 document.addEventListener('visibilitychange',updateOnline);
 
 $('request-btn').onclick=()=>{

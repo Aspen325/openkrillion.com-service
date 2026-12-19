@@ -17,7 +17,14 @@ export const ROUND_MS = 25000;
 export const PREVIEW_MS = 3000;
 export const ROUNDS = 7;
 export const bandFor = score => [...BANDS].reverse().find(b => score >= b.min) || BANDS[0];
-export const normalize = value => String(value).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+export function normalize(value) {
+  const text = String(value);
+  if (/^[a-z0-9]*$/.test(text)) return text;
+  if (/^[a-zA-Z0-9]*$/.test(text)) return text.toLowerCase();
+  const decomposed = /[^\x00-\x7F]/.test(text)
+    ? text.normalize('NFKD').replace(/[\u0300-\u036f]/g, '') : text;
+  return decomposed.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+}
 const easternDate=new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 export function etDate(now = Date.now()) {
   return easternDate.format(new Date(now));
@@ -229,19 +236,24 @@ export function createMatcher(input, activitiesForInput = activityKeys(input), {
   let bestRank = Infinity, bestDistance = Infinity;
   const best = new Map();
   // Streaming keeps historical lists with hundreds of thousands of entries bounded.
-  function consider(a) {
-    const canonical = normalize(a.answer), identity = aliases.get(canonical)?.[0] || canonical;
+  function consider(a) { considerKeyed(a, normalize(a.answer)); }
+  // A later duplicate may still lower the tier of an exact match.
+  function considerKeyed(a, canonical) {
+    if (bestRank === 0 && canonical !== key) return;
+    const identity = aliases.get(canonical)?.[0] || canonical;
     const extra = scoped?.get(canonical);
     const alternate = extra ? [...(a.aliases || []), ...extra] : (a.aliases || []);
-    const forms = new Set([canonical, ...alternate.map(normalize)]);
+    const forms = alternate.map(normalize);
     const abbreviated = categoryNames(a.answer);
     let rank = Infinity, d = Infinity;
     if (canonical === key) { rank = 0; d = 0; }
-    else if ([...forms].some(form => equivalents.has(form) || form === key) || answerKeys(a.answer).some(form => equivalents.has(form))) { rank = 1; d = 0; }
+    else if (equivalents.has(canonical) || forms.some(form => equivalents.has(form)) ||
+        ((aliases.has(canonical) || /^the\s/i.test(String(a.answer).trim())) &&
+          answerKeys(a.answer).some(form => equivalents.has(form)))) { rank = 1; d = 0; }
     // A complete qualifier plus the prompt's generic noun is an exact,
     // context-specific answer, not an arbitrary substring completion.
     else if (abbreviated.some(name => equivalents.has(normalize(name)))) { rank = 1.5; d = 0; }
-    else if (activitiesForInput.size && [...forms].some(form => activitiesForInput.has(form))) { rank = 2; d = 0; }
+    else if (activitiesForInput.size && (activitiesForInput.has(canonical) || forms.some(form => activitiesForInput.has(form)))) { rank = 2; d = 0; }
     else if (bestRank >= 3 && allowance) {
       const names = [a.answer, ...alternate, ...abbreviated];
       for (const form of aliases.get(canonical) || []) names.push(aliasNames.get(form));
@@ -262,7 +274,7 @@ export function createMatcher(input, activitiesForInput = activityKeys(input), {
   // Group aliases by answer before checking ties. Duplicate aliases must never
   // hide an equally close, different answer farther down the list.
   return {
-    consider, allowance, length: stem.length, completionKeys, completionLength,
+    consider, considerKeyed, allowance, length: stem.length, completionKeys, completionLength,
     aliasKeys: () => typoAliasKeys(tokens, scoped, equivalents),
     hasExactOrActivity: () => bestRank <= 2,
     result() {

@@ -168,3 +168,19 @@ test('party delta requires the matching seat and never delays a new spectator si
  assert.ok(delta.watchUntil>Date.now());
  assert.ok(!('players' in delta||'deadline' in delta));
 });
+
+test('optional online count piggybacks on one warm control write and excludes expired slots',async t=>{
+ const {env:{DB},sql,counts}=fixture(t);
+ const post=visitor=>metrics(new Request('https://test.invalid/api/metrics?withControl=1&includeOnline=1',{
+  method:'POST',headers:{'sec-fetch-site':'same-origin','content-type':'application/json'},
+  body:JSON.stringify({visitor:visitor.repeat(32),mode:'Browsing',room:''})
+ }),DB,'key').then(r=>r.json());
+ assert.equal((await post('a')).online,1);
+ const reads=counts.reads;
+ assert.equal((await post('b')).online,2);
+ assert.equal(counts.reads-reads,1);
+ sql.exec('UPDATE live_play SET seen=unixepoch()-51');
+ assert.equal((await post('a')).online,1);
+ const fallback=await metrics(new Request('https://test.invalid/api/metrics?online=1'),DB,'key');
+ assert.deepEqual(await fallback.json(),{online:1});
+});
