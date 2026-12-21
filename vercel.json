@@ -70,6 +70,10 @@
       "destination": "/api/index?__ok_route=%2Fapi%2Freview"
     },
     {
+      "source": "/api/profile",
+      "destination": "/api/index?__ok_route=%2Fapi%2Fprofile"
+    },
+    {
       "source": "/api/start",
       "destination": "/api/index?__ok_route=%2Fapi%2Fstart"
     },

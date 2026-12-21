@@ -1,3 +1,4 @@
+import {profile,buddies,supportsProfiles} from './profile.mjs';
 import {randomDive} from './dive-history.mjs';
 import { listScores, addScore, editionFor, eligible } from './leaderboard.mjs';
 import { SITE } from './config.mjs';
@@ -135,6 +136,7 @@ async function limit(env, request, player, maximum = 100) {
 async function api(request, env, url) {
   const path = url.pathname, player = playerId(request);
   const date = path.endsWith('/status') ? null : etDate();
+  if(request.method==='GET'&&path==='/api/profile')return json(await profile(env.DB,player,url.searchParams.get('run')));
   if (request.method === 'GET' && path === '/api/leaderboard') {
     const board = await listScores(env.DB, Number(url.searchParams.get('page') || 0), url.searchParams.get('section')==='shame');
     return json(board, board.error ? 400 : 200);
@@ -196,6 +198,12 @@ async function api(request, env, url) {
   if (postingScore ? !await limit(env, request, 'leaderboard', 20) : !await limit(env, request, player)) return fail('Too many requests. Take a breath and try again.', 429);
   let data; try { const raw = await request.text(); if (raw.length > 8000) return fail('Request is too large.', 413); data = JSON.parse(raw); } catch { return fail('Invalid request.'); }
   if (!data || typeof data !== 'object' || Array.isArray(data)) return fail('Invalid request.');
+  if(path==='/api/profile'){
+    const id=player||crypto.randomUUID();
+    const report=await profile(env.DB,id,null,data);
+    if(report.error)return fail(report.error);
+    return json(report,200,player?{}:{'Set-Cookie':`ok_player=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=31536000${url.protocol==='https:'?'; Secure':''}`});
+  }
   if (postingScore) {
     const result = await addScore(env.DB, data, player);
     return result.error ? fail(result.error, result.status) : json(result, 201);
@@ -253,7 +261,8 @@ async function api(request, env, url) {
     if (Date.now() < run.round_start && env.LOCAL_DEVELOPMENT !== 'true') return fail('The answer window has not opened yet.',409);
     const puzzle = await puzzleFor(env,run.date), prompt = puzzle.prompts[run.next_round];
     const raw = typeof data.answer === 'string' ? data.answer.trim().slice(0,256) : '';
-    const late = Date.now() > run.round_start + ROUND_MS;
+    const elapsed=Date.now()-run.round_start;
+    const late = elapsed > ROUND_MS;
     // A small network grace period applies only to the client's timed submission.
     // A late manual request cannot revive an expired answer window.
     const timely = !late || (data.timeout === true && Date.now() <= run.round_start + ROUND_MS + 1500);
@@ -263,6 +272,8 @@ async function api(request, env, url) {
     const now = Date.now();
     await env.DB.batch([
       env.DB.prepare('INSERT OR IGNORE INTO answers(run_id,round,raw_answer,answer,tier,score,created_at) SELECT id,?,?,?,?,?,? FROM runs WHERE id=? AND next_round=? AND round_start IS NOT NULL AND completed=0').bind(result.round,result.rawAnswer,result.answer,result.tier,result.score,now,run.id,result.round),
+      ...(supportsProfiles(env.DB)?[env.DB.prepare('INSERT OR IGNORE INTO profile_rounds(run,round,ms,corrected,buddy,poked) SELECT ?,?,?,?,?,? WHERE changes()=1')
+        .bind(run.id,result.round,elapsed,match?.correction?1:0,buddies.includes(data.buddy)?data.buddy:'krill',data.poked===true?1:0)]:[]),
       env.DB.prepare('UPDATE runs SET next_round=?,round_start=NULL,completed=? WHERE id=? AND next_round=? AND EXISTS(SELECT 1 FROM answers WHERE run_id=? AND round=?)').bind(result.round+1,result.round===6?1:0,run.id,result.round,run.id,result.round),
     ]);
     const fresh = await state(env, await savedRun(env,run.id,player));

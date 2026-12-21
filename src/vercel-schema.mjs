@@ -35,5 +35,9 @@ export const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS verified_scores (\n  id INTEGER PRIMARY KEY,\n  run_id TEXT NOT NULL UNIQUE REFERENCES runs(id),\n  name TEXT NOT NULL CHECK(length(trim(name)) BETWEEN 1 AND 20),\n  score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 700)\n)",
   "CREATE INDEX IF NOT EXISTS verified_scores_order ON verified_scores(score DESC, id ASC)",
   "CREATE TABLE IF NOT EXISTS ok_schema_v8 (version INTEGER PRIMARY KEY CHECK(version=8))",
-  "INSERT OR IGNORE INTO ok_schema_v8(version) VALUES(8)"
+  "INSERT OR IGNORE INTO ok_schema_v8(version) VALUES(8)",
+  "CREATE INDEX IF NOT EXISTS player_runs ON runs(player,created_at)",
+  "CREATE TABLE IF NOT EXISTS profile_rounds(run TEXT NOT NULL,round INTEGER NOT NULL,ms INTEGER,corrected INTEGER,buddy TEXT,poked INTEGER,PRIMARY KEY(run,round)) WITHOUT ROWID",
+  "CREATE TABLE IF NOT EXISTS profile_matches(player TEXT NOT NULL,game TEXT NOT NULL,finished INTEGER NOT NULL,details TEXT NOT NULL,PRIMARY KEY(player,game)) WITHOUT ROWID",
+  "CREATE TABLE IF NOT EXISTS diver_profiles(player TEXT PRIMARY KEY,cosmetics TEXT NOT NULL DEFAULT '{}',discovered INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID"
 ];

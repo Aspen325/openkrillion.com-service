@@ -77,3 +77,6 @@
 #social-error:empty{display:none}
 #social-input{flex:1;width:0;min-width:0;border:1px solid #46738c;border-radius:8px;color:white;background:#061727;padding:10px;font:16px system-ui}
 #social-form[hidden],#social-list[hidden],#social-log[hidden]{display:none}
+#social-list .room-medals{display:flex;flex-wrap:wrap;align-items:center;gap:5px;color:var(--gold);font:18px VT323,monospace;margin-top:4px}
+.room-medals span{display:flex}
+.mp-profile{display:block;margin:10px auto 20px;color:#78e6ce;font-size:19px;text-decoration:none}

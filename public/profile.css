@@ -1,0 +1,121 @@
+#intro .intro-links #profile-btn{display:inline-flex;align-items:center;gap:7px;color:#ffda80;padding:6px 9px;border:1px solid #a38340;background:#28303a;font:19px/1 VT323,monospace;letter-spacing:.04em;box-shadow:inset 0 -3px #131d2b}
+#intro .intro-links #profile-btn:hover{background:#495052;border-color:#ffdb86}
+#xp-receipt{display:block;margin:6px auto 10px;padding:6px 14px;font:19px/1.1 VT323,monospace;color:#82e9cf;border:1px solid #2a5265;background:#0b2238}
+#xp-receipt:hover{border-color:currentColor}
+#diver{--line:#24415b;--mint:#7bf0ce;--fine:#9abbd1;--type:VT323,monospace;position:fixed;inset:0;margin:auto;width:min(660px,96vw);height:min(760px,94dvh);max-width:none;max-height:96dvh;padding:0;border:2px solid #4a7c99;box-shadow:0 0 0 4px #07162a,0 27px 75px #010913a8;overflow:hidden;background:#071527;color:#effaff;font:15px/1.4 system-ui,sans-serif;text-align:left}
+#diver[open]{display:flex;flex-direction:column;animation:surface-log .18s ease-out}
+#diver::backdrop{background:#010813c9;backdrop-filter:blur(5px)}
+@keyframes surface-log{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+#diver button{color:inherit;font-family:var(--type);border:0;background:transparent}
+#diver #diver-close{position:absolute;z-index:4;top:9px;right:9px;width:34px;height:34px;border:1px solid #7199a9;background:#071b31b3;font:26px/1 var(--type);padding:0}
+#diver-head{position:relative;isolation:isolate;display:flex;flex:none;align-items:center;gap:22px;padding:26px 56px 24px 32px;min-height:144px;overflow:hidden;background:linear-gradient(176deg,#287d9b,#0b415e 52%,#061b35)}
+#diver[data-skin="1"] #diver-head{background:linear-gradient(174deg,#e99568,#814778 50%,#1a1d43)}
+#diver[data-skin="2"] #diver-head{background:linear-gradient(174deg,#633999,#261657 60%,#0b182e)}
+.reef{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
+.portrait{width:86px;height:86px;flex:none;position:relative;display:grid;place-items:center;background:#0a213de0;border:2px solid #80d7ed;box-shadow:0 0 0 4px #07193099,inset 0 0 20px #27758c61}
+.portrait img{image-rendering:pixelated;width:88%;height:88%;object-fit:contain}
+#diver[data-frame="1"] .portrait{border-color:#ff9988}
+#diver[data-frame="2"] .portrait{animation:diver-shine 4s ease-in-out infinite alternate}
+#diver.bubble-trail .portrait:after{content:'';position:absolute;left:90%;bottom:0;width:6px;height:6px;border:1px solid #c9f2ff;border-radius:50%;box-shadow:12px -16px 0 -2px #cef8ff,-6px -40px 0 -2px #cef8ff;animation:diver-bubbles 3s linear infinite}
+@keyframes diver-bubbles{from{transform:translateY(0);opacity:0}30%{opacity:1}to{transform:translate(-12px,-75px);opacity:0}}
+@keyframes diver-shine{from{border-color:#53ffbf;box-shadow:0 0 14px #62ebb1}to{border-color:#cf9eff;box-shadow:0 0 14px #ac86ff}}
+#diver.gold-name #diver-name{color:#ffda79!important;animation:name-shine 2s ease-in-out infinite alternate}
+@keyframes name-shine{to{text-shadow:0 0 14px #ffca39}}
+.diver-id{flex:1;min-width:0;text-shadow:0 2px 2px #05162e}
+.diver-name,.xp-line,.diver-row,.medal-more,#code-form{display:flex;gap:10px;align-items:center}
+#diver-name{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0;font:40px/1 var(--type)}
+#diver .diver-name button{font-size:17px;padding:2px 9px;background:#04162baa;border:1px solid #92c4d880;color:#dcffff}
+.diver-title{font:21px/1.2 var(--type);color:#ffdf95}
+.xp-line{isolation:isolate;margin-top:13px;white-space:nowrap;font:19px/1 var(--type);color:#ebfaff}
+.xp-line>span:last-child{background:#05263dca;padding:2px 4px}
+.xp-line strong{font-weight:400;color:var(--mint);font-size:22px}
+.xp-meter{height:10px;flex:1;display:block;background:#041328;box-shadow:0 0 0 1px #68b1cd66;overflow:hidden}
+.xp-meter i{display:block;height:100%;background:linear-gradient(#91ffe1 35%,#4bdebf 36%);box-shadow:0 0 8px #07dbff}
+#diver nav{display:flex;flex:none;justify-content:space-evenly;gap:8px;padding:0 10px;background:#0d223a;border-bottom:1px solid #27516d}
+#diver nav button{font-size:24px;flex:1;min-height:50px;color:#afcde2;border-bottom:3px solid transparent;padding:0 3px}
+#diver nav button:nth-child(2){flex:1.7}
+#diver nav button[aria-pressed=true]{color:var(--mint);border-color:currentColor}
+#medal-count{color:var(--gold);font-size:.8em;white-space:nowrap}
+#diver-note:not(:empty){padding:5px 16px;color:#a0ffe5;text-align:center;background:#164256;font:18px var(--type)}
+#diver-body{flex:1;min-height:0;padding:18px 24px 26px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#3b728c #081626}
+#diver-body h3{font:26px/1.15 var(--type);margin:0;color:#effaff}
+.diver-row{justify-content:space-between;margin:0 0 10px}
+#diver .diver-row button,#diver .diver-row strong{color:var(--mint);font:20px/1.1 var(--type);padding:5px 0}
+.pin-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+#diver .pin-slots button{display:grid;place-items:center;align-content:center;gap:5px;background:linear-gradient(#102c45,#0a2037);border:1px solid #325773;min-height:92px;padding:8px;font:19px/1 var(--type)}
+#diver .pin-slots button[data-slot=""]{border-style:dashed;color:#a5c1da}
+.pin-slots b{display:grid;place-items:center;border:1px solid #456e8b;width:33px;height:33px;border-radius:50%;font:24px/1 var(--type)}
+.profile-help{font:13px/1.45 system-ui,sans-serif;color:var(--fine);margin:10px 0 16px}
+.diver-stats{display:grid;grid-template-columns:repeat(4,1fr);border-block:1px solid var(--line);padding:15px 0;margin:20px 0;color:var(--fine);font-size:13px;text-align:center}
+.diver-stats span+span{border-left:1px solid var(--line)}
+.diver-stats b{display:block;color:#f0fbff;font:27px/1.1 var(--type);margin-bottom:3px}
+#diver .next-prize{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#17263a;border:1px solid #615538;color:#ffdb88;width:100%;padding:11px 14px;margin-top:17px;font:20px/1.15 var(--type)}
+.badge-filters{display:grid;grid-template-columns:1.35fr .9fr 1fr;gap:8px;position:sticky;top:-18px;z-index:2;background:#071527;padding:10px 0;margin-top:-10px}
+#diver :is(select,input:not([type=checkbox])){font:17px/1.1 var(--type);display:block;color:#d4f5ff;background:#0e2941;min-width:0;width:100%;border:1px solid #39617f;padding:9px 7px;border-radius:3px}
+#diver input[type=checkbox]{accent-color:#7bf0ce}
+#diver-body .badge-group{margin:20px 0 7px;color:#93dcee;font:22px var(--type);letter-spacing:.06em;text-transform:uppercase}
+.badge-row{margin-bottom:7px;background:#0c2036;border:1px solid #223f5a}
+.badge-row.earned{border-left:3px solid var(--metal);background:linear-gradient(108deg,#163345,#0d2138 80%)}
+#diver .badge-row>button{display:flex;text-align:left;align-items:center;gap:14px;width:100%;padding:12px 14px;scroll-margin:62px 0}
+.badge-row:not(.earned) svg{opacity:.72}
+.medal-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:3px;color:#b6cfe2;font:13px/1.35 system-ui,sans-serif}
+.medal-copy b{color:#eefaff;font:23px/1.04 var(--type)}
+.earned .medal-copy b{color:var(--metal)}
+.badge-tail{display:grid;text-align:right;gap:2px}
+.badge-tail strong{font:19px/1 var(--type);color:var(--gold)}
+.badge-tail small{font:12px/1.2 system-ui,sans-serif;color:var(--metal)}
+.medal-track{display:flex;gap:9px;align-items:center;width:min(100%,230px);font:16px var(--type)}
+.medal-track .xp-meter{height:5px}
+.medal-more{font-size:13px;color:#b8dcff;flex-wrap:wrap;padding:0 12px 12px}
+#diver .medal-more button,#diver #code-form button,#diver [data-p=retry]{background:#12384b;border:1px solid #387783;font:19px var(--type);color:#90f9db;padding:7px 11px}
+#diver button:hover,#diver button:focus-visible{color:white;background-color:#214c63;border-color:#72dfef}
+#diver #look-form{max-width:390px;margin:auto}
+#look-form label{display:block;margin:16px auto 0;color:#bed5e7}
+#look-form :is(select,input){margin-top:6px}
+#look-form .medal-more{padding:16px 0}
+.prize{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--line);color:var(--fine);font-size:13px}
+.prize b{font:23px var(--type);width:42px;text-align:center;background:#16324c;border:1px solid #42607e;padding:5px 2px}
+.prize strong{display:block;font:21px var(--type);color:var(--foam)}
+.prize i{margin-left:auto}
+.prize.earned :is(b,i){color:var(--mint)}
+#code-form{margin-top:14px}
+#code-form button{flex:none}
+@media(max-width:540px){
+ #diver-head{padding:18px 16px 14px;min-height:115px;gap:12px}
+ #diver-name{font-size:30px}
+ .diver-title{font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .diver-name{padding-right:30px;gap:5px}
+ #diver .diver-name button{padding:1px 6px}
+ .xp-line>span:last-child{background:none;padding:0}
+ #diver .portrait{width:56px;height:56px}
+ .xp-line{gap:6px;font-size:16px;margin-top:10px}
+ .xp-line strong{font-size:18px}
+ #diver nav{padding:0 5px;gap:2px}
+ #diver nav button{font-size:clamp(16px,5vw,21px);min-height:44px}
+ #diver nav button:nth-child(2){flex:2.1}
+ #diver-body{padding:12px 10px 18px}
+ .badge-filters{gap:4px;top:-12px}
+ #diver .badge-filters select{padding-inline:4px;font-size:16px}
+ #diver .badge-row>button{padding:10px 8px;gap:9px}
+ .medal-copy b{font-size:20px}
+ .medal-copy{font-size:12px}
+ .badge-tail strong{font-size:16px}
+ .badge-tail small{font-size:10px}
+ #diver .diver-row button,#diver .diver-row strong{font-size:17px}
+ .diver-stats{font-size:11px}
+ .diver-stats b{font-size:21px}
+ .pin-slots{gap:6px}
+ #diver .pin-slots button{font-size:16px}
+ .profile-help{font-size:12px}
+ #intro .intro-links #profile-btn{font-size:16px;padding:4px;gap:4px}
+ #intro .intro-links #profile-btn svg{width:14px}
+}
+@media(max-height:460px){
+ #diver-head{padding:5px 54px 5px 12px;min-height:56px}
+ #diver .portrait{width:38px;height:38px}
+ #diver .diver-title{display:none}
+ #diver-name{font-size:22px}
+ #diver .xp-line{margin:2px 0}
+ #diver nav button{min-height:34px}
+}
+@media(prefers-reduced-motion:reduce){#diver,#diver *{animation:none!important}}

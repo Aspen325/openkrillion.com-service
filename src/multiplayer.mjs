@@ -1,3 +1,5 @@
+import {diveXP} from './achievements.mjs';
+import {saveMatch,supportsProfiles,publicMedals} from './profile.mjs';
 import {rememberGroup} from './dive-history.mjs';
 import {roomRead} from './room-reads.mjs';
 import { TIERS, ROUND_MS, PREVIEW_MS } from '../public/rules.mjs';
@@ -65,6 +67,8 @@ async function snapshot(db,room,player,now) {
   const completed=stage.phase==='finished'?7:stage.round===null?0:stage.round+(stage.phase==='intermission'?1:0);
   const revealRound=stage.phase==='intermission'?stage.round:stage.phase==='finished'?6:null;
   const {roster,scores,puzzle}=decodeRoom(room);
+  const saved=player&&stage.phase==='finished'&&supportsProfiles(db)&&
+    await saveMatch(db,room,decodeRoom(room),room.starts_at+7*SLOT_MS);
   const members=roster.map(([name,player,joined_at])=>({name,player,joined_at,score:0}));
   const byId=new Map(members.map(m=>[m.player,m]));
   const revealed=[];
@@ -83,7 +87,7 @@ async function snapshot(db,room,player,now) {
     available:room.expires_at>now+5000+7*SLOT_MS,
     ready:members.filter(m=>puzzle.mpVotes?.includes(m.player)).map(m=>slots.get(m.player))
   }:null;
-  return {watchUntil:room.watch_until,rematch,revealRound,roundResults:revealRound===null?null:members.map(m=>({name:m.name,me:m.player===player,slot:slots.get(m.player),answer:revealByPlayer.get(m.player)?.answer??null,tier:revealByPlayer.get(m.player)?.tier??null,score:revealByPlayer.get(m.player)?.score??0})),code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,verifiedDaily:!!puzzle.verifiedDaily,originalDate:stage.phase==='finished'?puzzle.originalDate||null:null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,slot:slots.get(m.player),score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
+  return {...(saved&&byId.get(player)?.score>0?{matchXP:diveXP.multi}:{}),watchUntil:room.watch_until,rematch,revealRound,roundResults:revealRound===null?null:members.map(m=>({name:m.name,me:m.player===player,slot:slots.get(m.player),answer:revealByPlayer.get(m.player)?.answer??null,tier:revealByPlayer.get(m.player)?.tier??null,score:revealByPlayer.get(m.player)?.score??0})),code:room.code,host:room.host===player,serverNow:now,...stage,source:puzzle.source,verifiedDaily:!!puzzle.verifiedDaily,originalDate:stage.phase==='finished'?puzzle.originalDate||null:null,sample:!!puzzle.sample,players:members.map(m=>({name:m.name,me:m.player===player,host:m.player===room.host,slot:slots.get(m.player),score:m.score})),prompt:stage.round===null?null:puzzle.prompts[stage.round].text,submitted:!!mine,ownResult:mine&&stage.phase==='intermission'?mine:null};
 }
 // Compare the saved room snapshot on every write so racing votes cannot erase
 // another player's choice or reset a game that has already restarted.
@@ -167,11 +171,12 @@ const socialSQL=`SELECT r.code,r.host,r.expires_at,
   FROM mp_rooms r`;
 async function readSocial(env,code,player,time){
   const db=env.DB;
-  const row=env.PLATFORM==='vercel'?await roomRead(db,socialSQL,code):await db.prepare(socialSQL+' WHERE r.code=?').bind(code).first();
+  const sql=supportsProfiles(db)?socialSQL.replace('rowid,joined_at','rowid,joined_at,(SELECT cosmetics FROM diver_profiles WHERE player=mp_members.player)'):socialSQL;
+  const row=env.PLATFORM==='vercel'?await roomRead(db,sql,code):await db.prepare(sql+' WHERE r.code=?').bind(code).first();
   if(!row||row.expires_at<=time)return fail('Room expired.',404);
   const members=JSON.parse(row.members);
   if(!members.some(([id])=>id===player))return fail('You are no longer in this room.',403);
-  const players=members.map(([id,name,seat,joined])=>({name,me:id===player,host:id===row.host,
+  const players=members.map(([id,name,seat,joined,style])=>({name,medals:publicMedals(style),me:id===player,host:id===row.host,
     ...(player===row.host&&id!==player?{seat,joined}:{})}));
   const messages=JSON.parse(row.messages||'[]').map(({id,name,message,author})=>({id,name,message,me:author===player,host:author===row.host}));
   return json({players,messages});

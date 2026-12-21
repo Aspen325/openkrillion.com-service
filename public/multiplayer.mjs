@@ -1,3 +1,4 @@
+import {medal} from './medals.mjs';
 import {showObserver} from './watch-badge.mjs';
 import {TIERS,ROUND_MS,PREVIEW_MS} from './rules.mjs';
 import {Ocean} from './ocean.mjs';
@@ -134,7 +135,11 @@ function finalResults(){
  controls.style.cssText='position:sticky;top:0;z-index:2;background:#08172bfa;border-radius:12px;padding:1px 12px 10px;margin:12px auto;text-align:center;max-width:440px';
  note.style.marginBottom='0';
  controls.append(vote,note);
- results.append(controls,title,winner,own,date);results.scrollTop=0;
+ results.append(controls,title,winner,own,date);
+ const profile=document.createElement('a');
+ profile.href='/#achievements';profile.className='mp-profile';
+ profile.textContent=(room.matchXP?'+'+room.matchXP+' XP · ':'')+'Achievements →';
+ results.append(profile);results.scrollTop=0;
  for(const [i,p] of room.players.entries()){const row=document.createElement('div'),name=document.createElement('span'),points=document.createElement('strong');row.className='mp-final-row';name.textContent=(i+1)+'. '+p.name+(p.me?' (you)':'');points.textContent=p.score+' pts';const badge=document.createElement('small');badge.id='mp-ready-'+p.slot;badge.style.color='#62f4da';name.append(badge);row.append(name,points);results.append(row)}
  const again=document.createElement('a');again.href='/multiplayer.html';again.className='quiet';again.textContent='BACK TO LOBBY';again.style.display='inline-block';again.style.marginTop='20px';results.append(again);setHud();
 }
@@ -344,6 +349,15 @@ function renderSocial({players,messages}){
  people.replaceChildren(...players.map(p=>{
   const row=document.createElement('div'),name=document.createElement('span');
   name.textContent=p.name+(p.me?' (you)':'')+(p.host?' · Host':'');row.append(name);
+  if(p.medals?.title||p.medals?.pins?.length){
+   const line=document.createElement('small');line.className='room-medals';
+   line.textContent=p.medals.title;
+   for(const badge of p.medals.pins){
+    const icon=document.createElement('span');icon.title=badge.name;icon.setAttribute('aria-label',badge.name);
+    icon.innerHTML=medal(badge,20);line.append(icon);
+   }
+   name.append(line);
+  }
   if(p.seat!=null){
    const kick=document.createElement('button');kick.textContent='Kick';
    kick.onclick=async()=>{
